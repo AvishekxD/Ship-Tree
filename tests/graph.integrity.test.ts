@@ -3,21 +3,25 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ALL_NODES,
+  CASE_STUDIES,
   EDGES,
   EVOLUTION_STAGES,
   GLOSSARY,
   GLOSSARY_MAP,
+  I18N,
   NODE_MAP,
   PACKET_TRACES,
   PHASES,
   PHASE_MAP,
   RACI_ROWS,
   ROLES,
+  ROLE_TRACKS,
   WALKTHROUGH,
   getSizeVerdict,
   validateGraphData,
 } from '../src/data';
 import { computeGraphLayout } from '../src/lib/layout';
+import { buildPosterSvg } from '../src/lib/exportPoster';
 
 function walkFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -121,6 +125,24 @@ describe('ShipTree Knowledge Graph Integrity', () => {
         expect(NODE_MAP[step.nodeId], `packet ${trace.id} -> ${step.nodeId}`).toBeDefined();
       }
     }
+  });
+
+  it('references valid node IDs in role tracks and case studies and builds A0 SVG posters', () => {
+    for (const track of ROLE_TRACKS) {
+      for (const nid of track.nodeIds) {
+        expect(NODE_MAP[nid], `roleTrack ${track.id} -> ${nid}`).toBeDefined();
+      }
+    }
+    for (const cs of CASE_STUDIES) {
+      for (const nid of cs.nodeIds) {
+        expect(NODE_MAP[nid], `caseStudy ${cs.id} -> ${nid}`).toBeDefined();
+      }
+    }
+    expect(Object.keys(I18N)).toEqual(['en', 'simple', 'hi', 'es', 'ja']);
+    const sampleSvg = buildPosterSvg(computeGraphLayout([], 'pyramid'), 'dark');
+    expect(sampleSvg.startsWith('<?xml')).toBe(true);
+    expect(sampleSvg).toContain('width="1189mm"');
+    expect(sampleSvg).toContain('</svg>');
   });
 
   it('returns coherent Company Size Lens verdicts', () => {

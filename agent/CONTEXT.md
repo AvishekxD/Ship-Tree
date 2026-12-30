@@ -52,7 +52,7 @@ Defined in `src/index.css`:
 - Pure Monochrome override: `[data-mono="true"]` desaturates all tiny semantic dots to crisp silver/white.
 
 ## Current Baseline
-- Version: `0.3.0`
+- Version: `0.7.0`
 - Brand: `ShipTree`
 - Node count: `126`
 - Phases: `12` (includes Phase 12: AI Coding Agents in Production)
@@ -62,7 +62,11 @@ Defined in `src/index.css`:
 - Walkthrough steps: `16`
 - Evolution stages: `7` (1 person Solo Founder to 2,000+ AI-Native Giant)
 - Views: `6` (`graph`, `walkthrough`, `evolution`, `matrix`, `simulator`, `glossary`)
-- Tree styles: `horizontal` (Pipeline), `vertical` (Cascade), `radial` (Mind Map with full-mode flow & curved branches)
-- Themes: `dark` and `light` (+ Pure Monochrome & High Contrast)
-- Labs: CI/CD Runner, SEV-1 Drill, PR Bug-Spotter, YAML Generator, Git Strategy Comparator
-- Global Lens: `companySize` (`all`, `startup`, `scaleup`, `enterprise`) adapts Tree, Walkthrough, Roles/RACI/Ladder, Labs, and Glossary live
+- Tree styles: `horizontal` (Pipeline), `vertical` (Cascade), `radial` (Mind Map with sector focus), `pyramid` (5-tier Org Pyramid)
+- Edge routing: `bezier` curves or `orthogonal` 90-degree schematic routing
+- Themes: `dark` and `light` (+ Pure Monochrome, High Contrast, Font presets `geist`/`mono`/`readable`)
+- Languages: `en`, `simple`, `hi`, `es`, `ja`
+- Labs: 11 tabs (CI/CD Runner, 4 branching SEV-1 Drills, PR Bug-Spotter, YAML Gen, Git Strategies, HTTP Trace, DB Migration, Git CLI, SLO Calc, Post-Mortem Writer, Pipeline Quiz)
+- Learning superpowers: 7 Role Tracks, 40-question `QuizDeck`, Blast-Radius pills, Standup/Interview scripts, inline jargon popovers, 90-day roadmap, `.md` mastery export, local notes & tool overrides
+- Global Lenses: `companySize` (`all`/`startup`/`scaleup`/`enterprise`), `roleTrack`, `caseStudy` (`indie`/`yc`/`payments`/`hyperscale`)
+- Exports: A0 Vector SVG poster (`src/lib/exportPoster.ts`), `.md` mastery summary, `.json` Team Blueprint Pack export/import

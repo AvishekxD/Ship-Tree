@@ -62,18 +62,15 @@ Living board for tracking build, content, UX, and documentation tasks. Move item
 
 ---
 
-## v0.4.0 - Next High-Impact Improvements
-- [ ] Add interactive **Quiz / Flashcard Mode** inside `GlossaryDocsView`
-- [ ] Add **Personal Node Notes** persisted in `localStorage`
-- [ ] Add **Pipeline Drag-and-Drop Builder Game** for juniors
-- [ ] Add **Real Case Study Presets** and **Latency/Cost tags** on Phase 08 nodes
+## v0.4.0 to v0.7.0 - Four-Phase Upgrade Complete
+- [x] **Phase 1 (`v0.4.0`) Interactive Labs & Visualizers:** `HttpTraceLab`, `DbMigrationLab`, `GitCliLab`, `SloCalculatorLab`, `PostMortemLab`, `PipelineBuilderLab`, 4 branching SEV-1 scenarios (11 lab tabs total)
+- [x] **Phase 2 (`v0.5.0`) Junior & Fresher Learning Superpowers:** 7 Role "Day in My Life" tracks, 40-question `QuizDeck`, blast-radius consequence badges, standup/interview confidence scripts, inline jargon popovers, 12-item First 90 Days roadmap, `Export Mastery .md`, personal notes & team tool override fields
+- [x] **Phase 3 (`v0.6.0`) Canvas, Radial & Motion Upgrades:** Org Pyramid 4th layout, `Curve` / `90°` orthogonal edge routing, Dual-Axis Radial Sector Focus, Hop Distance (`1`/`2`/`All`), Click-to-Trace Packet Simulator (`Idea`/`PR Commit`/`SEV-1`), Auto-Play Cinematic A to Z Journey, Vim keyboard navigation (`J`/`K` nodes, `H`/`L` phases, `M` Core)
+- [x] **Phase 4 (`v0.7.0`) Customization, Export & Scale:** Real company Case-Study Presets, Phase 08 infra latency/cost canvas chips & tooltips, Team Blueprint Pack Export/Import `.json`, A0 Poster SVG export, Multi-language / Simple English (`EN`/`Easy`/`HI`/`ES`/`JA`), Font Legibility Switcher (`geist`/`mono`/`readable`), viewport frustum culling virtualization
 
 ---
 
 ## Icebox / Future Ideas
-- [?] **Interactive HTTP Request Trace Explorer** (Browser -> DNS -> CDN -> WAF -> LB -> API -> Redis -> Postgres)
-- [?] **Zero-Downtime DB Migration Visualizer** (Expand -> Dual-Write -> Backfill -> Switch -> Contract)
-- [?] **SLO & Error Budget Calculator** (99.0% to 99.999% interactive downtime math)
-- [?] **Interview Prep Mode** highlighting exact tree nodes for system-design answers
-- [?] **Multi-language / Simplified English Toggle** (Hindi, Spanish, Simplified English, Japanese)
-- [?] **Print-ready A0 Poster SVG Export** for Pipeline, Cascade, and Radial layouts
+- [?] Cloud-sync shared team blueprints (optional backend when users want multi-device sync)
+- [?] Audio walkthrough narration paired with Cinematic Journey
+- [?] Expand i18n glossary/node descriptions beyond UI chrome and phase headers

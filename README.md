@@ -21,16 +21,16 @@ An interactive, blazing-fast visual map of how real software engineering compani
   10. Security, Compliance & Governance (`STRIDE`, `Zero Trust`, `Key Rotation`, `Renovate`, `Pen Test`, `SOC2/GDPR/HIPAA`, `DR Drills`)
   11. Post-Release, Growth & Feedback Loop (`Changelog`, `Analytics`, `A/B Tests`, `T1->T3 Escalation`, `Tech Debt`, `FinOps`, `Deprecation`)
   12. AI Coding Agents in Production (`AI Spec`, `Guardrails`, `Coding Agent`, `Sandbox Branch`, `Eval Harness`, `Slopsquatting Gate`, `Diff Scope Check`, `Human Review`, `Telemetry Loop`)
-- **3 Interactive Tree Styles:** Switch live with animated Framer Motion transitions between **Horizontal Pipeline**, **Vertical Cascade**, and **Radial Mind Map** (centered on `ShipTree Core`).
-- **Company Size Lens:** Toggle `Startup` / `Scale-up` / `Enterprise` to badge every node as `REQ`, `REC`, or `OPT`.
-- **Dual Theme System:** Crisp Geist **Dark** and **Light** modes plus **Pure Monochrome** and **High Contrast** toggles, with **URL Deep-Linking** (`?node=...&view=...&size=...&tree=...&theme=...`).
+- **4 Interactive Tree Styles + Orthogonal Routing:** Switch live with animated Framer Motion transitions between **Horizontal Pipeline**, **Vertical Cascade**, **Radial Mind Map** (with sector focus around `ShipTree Core`), and **Org Pyramid**, plus `Curve` / `90°` edge routing, live `Idea`/`PR Commit`/`SEV-1` packet trace simulator, Cinematic Journey auto-play, Vim navigation (`J`/`K` nodes, `H`/`L` phases, `M` Core), and viewport frustum culling.
+- **Company Size, Role Track & Case-Study Lenses:** Toggle `Startup` / `Scale-up` / `Enterprise`, 7 `Day in My Life` role tracks (`Jr FE`, `Jr BE`, `SRE`, `QA`, `Design`, `AI Eng`), and 4 real archetypes (`Solo Indie SaaS`, `Early YC Team`, `High-Scale Payments`, `Hyper-Scale Cloud`).
+- **Dual Theme, Fonts, Languages & Exports:** Geist **Dark** and **Light** modes, **Pure Monochrome**, **High Contrast**, font legibility presets (`Geist`, `Mono`, `Readable`), multi-language / Simple English (`EN`, `Easy`, `HI`, `ES`, `JA`), **A0 Poster SVG Export**, **Team Blueprint `.json` Export/Import**, **Mastery `.md` Export**, and **URL Deep-Linking**.
 - **Semantic Shape Language:** Circles (People/Roles), Sharp Boxes (Systems/Pipelines/Artifacts), Pills (Environments/Rituals/Flags), Diamonds (Decision & Quality Gates) with user, developer, server, shield, and git icons.
 - **5 Interactive Views:**
   - `Graph`: Infinite pan/zoom A to Z tree canvas with Framer Motion animated flow pulses, camera presets, collapsible phases, lineage spotlighting, and **Fresher Essentials Mode**.
   - `Walkthrough`: 16-step guided story following one real feature (*"One-Click Dark Mode Checkout"*) from customer signal to live canary rollout and feedback loop.
   - `Teams & RACI`: Engineering Org Tree, Career Ladder (`Intern → Principal / EM`), and interactive Cross-Team RACI Responsibility Matrix.
-  - `Labs & Sim`: 5 interactive tools: **CI/CD Pipeline Runner**, **SEV-1 Incident War Room**, **PR Bug-Spotter Trainer** (5 planted bugs), **CI/CD YAML Generator** (Vite/Next/Go/Python), and animated **Git Strategy Comparator** (`Trunk-Based`, `GitHub Flow`, `GitFlow`).
-  - `Glossary & Docs`: Searchable 49-term fresher glossary, Day 1 Junior Survival Checklist, and quick reference guides.
+  - `Labs & Sim`: 11 interactive tools: **CI/CD Pipeline Runner**, **4 Branching SEV-1 Drills**, **PR Bug-Spotter**, **YAML Generator**, **Git Strategy Comparator**, **HTTP Request Trace**, **Zero-Downtime DB Migration**, **Git CLI Sandbox**, **SLO & Error Budget Calc**, **Post-Mortem Writer**, and **Pipeline Drag-and-Drop Quiz**.
+  - `Glossary & Docs`: Searchable 49-term fresher glossary, **40-question Flashcard Quiz**, 12-item First 90 Days roadmap, `Export Mastery .md`, and quick reference guides.
 - **Command Palette (`Ctrl+K` / `Cmd+K`):** Jump to any node, role, phase, glossary term, tree style, company size lens, or theme toggle instantly.
 - **Progress Persistence:** Mark nodes as learned directly inside the Inspector Drawer (persisted locally in `localStorage`).
 

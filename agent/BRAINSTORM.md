@@ -1,5 +1,7 @@
 # Brainstorm & Improvement Backlog (`agent/BRAINSTORM.md`)
 
+> **Status (v0.7.0):** All 28 roadmap ideas from Phases 1 to 4 are now **shipped and verified** (`v0.4.0` Labs, `v0.5.0` Learning Superpowers, `v0.6.0` Canvas/Radial/Motion, `v0.7.0` Customization/Export/Scale). Keep this document as a historical record and seed for v1.0+.
+
 Deep brainstorming across **content completeness**, **fresher learning experience**, **interactive visualizations**, **UI/UX craft**, and **performance & engineering rigor**.
 
 ---

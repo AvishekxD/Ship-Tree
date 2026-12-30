@@ -10,7 +10,7 @@ import { Sidebar } from './components/Sidebar';
 import { GraphCanvas, type GraphCanvasHandle } from './components/GraphCanvas';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { CommandPalette } from './components/CommandPalette';
-import type { CompanySize, PersistedPrefs, PhaseId, RoleTrackId, ThemeMode, TreeStyle, ViewId } from './types/production';
+import type { CaseStudyId, CompanySize, FontPreset, LangMode, PersistedPrefs, PhaseId, RoleTrackId, ThemeMode, TreeStyle, ViewId } from './types/production';
 
 const WalkthroughView = lazy(() =>
   import('./components/WalkthroughView').then((m) => ({ default: m.WalkthroughView }))
@@ -109,7 +109,8 @@ export function App() {
     document.documentElement.dataset.theme = prefs.theme;
     document.documentElement.dataset.mono = String(prefs.monoMode);
     document.documentElement.dataset.highContrast = String(prefs.highContrast);
-  }, [prefs.theme, prefs.monoMode, prefs.highContrast]);
+    document.documentElement.dataset.font = prefs.fontPreset;
+  }, [prefs.theme, prefs.monoMode, prefs.highContrast, prefs.fontPreset]);
 
   // URL Deep-Linking sync via replaceState (never pollutes history stack)
   useEffect(() => {
@@ -294,6 +295,66 @@ export function App() {
     setPrefs((prev) => ({ ...prev, roleTrack }));
   }, []);
 
+  const setCaseStudy = useCallback((caseStudy: CaseStudyId) => {
+    setPrefs((prev) => ({ ...prev, caseStudy }));
+  }, []);
+
+  const setFontPreset = useCallback((fontPreset: FontPreset) => {
+    setPrefs((prev) => ({ ...prev, fontPreset }));
+  }, []);
+
+  const setLangMode = useCallback((langMode: LangMode) => {
+    setPrefs((prev) => ({ ...prev, langMode }));
+  }, []);
+
+  const exportBlueprintPack = useCallback(() => {
+    const pack = {
+      app: 'ShipTree',
+      version: '0.7.0',
+      exportedAt: new Date().toISOString(),
+      companySize: prefs.companySize,
+      caseStudy: prefs.caseStudy,
+      learnedIds: prefs.learnedIds,
+      bookmarkedIds: prefs.bookmarkedIds,
+      checklistIds: prefs.checklistIds,
+      nodeNotes: prefs.nodeNotes,
+      teamToolOverrides: prefs.teamToolOverrides,
+    };
+    const blob = new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `shiptree-team-pack-${prefs.companySize}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    setLiveStatus('Exported Team Blueprint JSON pack');
+  }, [prefs]);
+
+  const importBlueprintPack = useCallback(async (file: File) => {
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Partial<PersistedPrefs>;
+      setPrefs((prev) => ({
+        ...prev,
+        learnedIds: Array.isArray(parsed.learnedIds) ? parsed.learnedIds : prev.learnedIds,
+        bookmarkedIds: Array.isArray(parsed.bookmarkedIds) ? parsed.bookmarkedIds : prev.bookmarkedIds,
+        checklistIds: Array.isArray(parsed.checklistIds) ? parsed.checklistIds : prev.checklistIds,
+        nodeNotes:
+          parsed.nodeNotes && typeof parsed.nodeNotes === 'object' ? parsed.nodeNotes : prev.nodeNotes,
+        teamToolOverrides:
+          parsed.teamToolOverrides && typeof parsed.teamToolOverrides === 'object'
+            ? parsed.teamToolOverrides
+            : prev.teamToolOverrides,
+        companySize:
+          parsed.companySize && VALID_SIZES.has(parsed.companySize) ? parsed.companySize : prev.companySize,
+        caseStudy: parsed.caseStudy ? parsed.caseStudy : prev.caseStudy,
+      }));
+      setLiveStatus(`Imported pack: ${file.name}`);
+    } catch {
+      setLiveStatus('Import failed: invalid JSON blueprint pack');
+    }
+  }, []);
+
   const toggleBlastBadges = useCallback(() => {
     setPrefs((prev) => ({ ...prev, showBlastBadges: !prev.showBlastBadges }));
   }, []);
@@ -439,6 +500,14 @@ export function App() {
           onSetCompanySize={setCompanySize}
           roleTrack={prefs.roleTrack}
           onSetRoleTrack={setRoleTrack}
+          caseStudy={prefs.caseStudy}
+          onSetCaseStudy={setCaseStudy}
+          fontPreset={prefs.fontPreset}
+          onSetFontPreset={setFontPreset}
+          langMode={prefs.langMode}
+          onSetLangMode={setLangMode}
+          onExportPack={exportBlueprintPack}
+          onImportPack={importBlueprintPack}
           showBlastBadges={prefs.showBlastBadges}
           onToggleBlastBadges={toggleBlastBadges}
           onExpandAllPhases={expandAllPhases}
@@ -490,7 +559,10 @@ export function App() {
                       onSetHopDistance={setHopDistance}
                       companySize={prefs.companySize}
                       roleTrack={prefs.roleTrack}
+                      caseStudy={prefs.caseStudy}
                       showBlastBadges={prefs.showBlastBadges}
+                      theme={prefs.theme}
+                      langMode={prefs.langMode}
                     />
                   </motion.div>
                 )}

@@ -16,6 +16,8 @@ import { EVOLUTION_STAGES } from './evolution';
 import { ROLE_TRACKS, ROLE_TRACK_MAP } from './roleTracks';
 import { getBlastRadius, getStandupScript, INFRA_HINTS } from './enrichment';
 import { PACKET_TRACES, PACKET_TRACE_MAP } from './packetTraces';
+import { CASE_STUDIES, CASE_STUDY_MAP } from './caseStudies';
+import { I18N, LANG_OPTIONS } from './i18n';
 import type { PhaseId, ProductionEdge, ProductionNode, ProductionPhase, RoleDefinition, GlossaryTerm } from '../types/production';
 
 export const ALL_NODES: ProductionNode[] = [
@@ -135,4 +137,8 @@ export {
   INFRA_HINTS,
   PACKET_TRACES,
   PACKET_TRACE_MAP,
+  CASE_STUDIES,
+  CASE_STUDY_MAP,
+  I18N,
+  LANG_OPTIONS,
 };

@@ -2,6 +2,17 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.7.0] - 2026-12-30
+
+### Added (Phase 4: Customization, Export & Scale)
+- **Case-Study Presets** (`Solo Indie SaaS`, `Early YC Team`, `High-Scale Payments`, `Hyper-Scale Cloud`)
+- **Live Infra Cost & Latency Chips** surfaced on Phase 08 nodes & hover tooltips
+- **Team Blueprint Pack** Export/Import `.json` bundling notes, custom tool overrides, progress, size lens, and case study
+- **A0 Poster SVG Export** (`src/lib/exportPoster.ts`) for all 4 layouts
+- **Multi-Language / Simplified English Toggle** (`EN`, `Easy`, `HI`, `ES`, `JA`)
+- **Font Legibility Switcher** (`Geist`, `Mono`, `Readable`)
+- **Canvas Virtualization** (viewport frustum culling with `340px` buffer)
+
 ## [0.6.0] - 2026-12-30
 
 ### Added (Phase 3: Canvas, Radial & Motion Upgrades)

@@ -2,6 +2,17 @@
 
 All notable changes to **ShipTree** are documented in full inside [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
+## [0.7.0] - 2026-12-30
+
+### Added (Phase 4: Customization, Export & Scale)
+- **Real Company Case-Study Presets** (`src/data/caseStudies.ts`): highlight exact nodes for `Solo Indie SaaS`, `Early YC Team`, `High-Scale Payments`, and `Hyper-Scale Cloud`
+- **Live Infra Cost & Latency Chips** (`GraphNode.tsx`): Phase 08 nodes now display `p99` latency chips and hover cost-trap tooltips directly on the canvas (in addition to `InspectorDrawer`)
+- **Team Blueprint Pack Export / Import JSON** (`Sidebar.tsx` + `App.tsx`): export and share `nodeNotes`, `teamToolOverrides`, `learnedIds`, `bookmarkedIds`, `checklistIds`, `companySize`, and `caseStudy`
+- **Print-Ready A0 Vector Poster SVG Export** (`src/lib/exportPoster.ts`): exports any active layout (`horizontal`, `vertical`, `radial`, `pyramid`) matching Dark or Light theme
+- **Multi-Language / Simplified English Mode** (`src/data/i18n.ts`): `EN`, `Simple English`, `Hindi`, `Espanol`, and `Japanese` UI labels and phase names
+- **Font Legibility Switcher** (`geist`, `mono`, `readable`) applied via `html[data-font]` CSS rules
+- **Canvas Virtualization** (`GraphCanvas.tsx`): viewport frustum culling with `340px` buffer keeping off-screen node DOM unmounted while zooming/panning
+
 ## [0.6.0] - 2026-12-30
 
 ### Added (Phase 3: Canvas, Radial & Motion Upgrades)

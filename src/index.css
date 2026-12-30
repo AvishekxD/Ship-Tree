@@ -135,6 +135,19 @@ html[data-mono="true"] {
   --accent-saturation: 0;
 }
 
+html[data-font="mono"],
+html[data-font="mono"] body {
+  font-family: var(--font-mono);
+  letter-spacing: -0.015em;
+}
+
+html[data-font="readable"],
+html[data-font="readable"] body {
+  font-family: Verdana, "Segoe UI", system-ui, sans-serif;
+  letter-spacing: 0.018em;
+  line-height: 1.52;
+}
+
 html[data-high-contrast="true"][data-theme="dark"] {
   --border-subtle: #333333;
   --border-grid: #52525b;

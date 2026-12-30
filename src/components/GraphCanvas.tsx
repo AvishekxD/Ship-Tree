@@ -24,6 +24,7 @@ import {
   Radio,
   CornerDownRight,
   Spline,
+  Download,
 } from 'lucide-react';
 import {
   PHASES,
@@ -31,6 +32,9 @@ import {
   NODE_MAP,
   PACKET_TRACES,
   PACKET_TRACE_MAP,
+  CASE_STUDY_MAP,
+  INFRA_HINTS,
+  I18N,
   traceLineage,
   getSizeVerdict,
   SIZE_META,
@@ -39,10 +43,11 @@ import {
 } from '../data';
 import type { PacketTraceId } from '../data/packetTraces';
 import { computeGraphLayout } from '../lib/layout';
+import { downloadPosterSvg } from '../lib/exportPoster';
 import { usePanZoom } from '../hooks/usePanZoom';
 import { GraphNode } from './GraphNode';
 import { ShipTreeLogo } from './ShipTreeLogo';
-import type { CompanySize, EdgeStyle, EdgeType, PhaseId, RoleTrackId, TreeStyle } from '../types/production';
+import type { CaseStudyId, CompanySize, EdgeStyle, EdgeType, LangMode, PhaseId, RoleTrackId, ThemeMode, TreeStyle } from '../types/production';
 
 export interface GraphCanvasHandle {
   focusPhase: (phaseId: PhaseId) => void;
@@ -70,7 +75,10 @@ interface GraphCanvasProps {
   onSetHopDistance: (h: 1 | 2 | 4) => void;
   companySize: CompanySize;
   roleTrack: RoleTrackId;
+  caseStudy: CaseStudyId;
   showBlastBadges: boolean;
+  theme: ThemeMode;
+  langMode: LangMode;
 }
 
 const EDGE_COLOR: Record<EdgeType, string> = {
@@ -103,11 +111,16 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     onSetHopDistance,
     companySize,
     roleTrack,
+    caseStudy,
     showBlastBadges,
+    theme,
+    langMode,
   },
   ref
 ) {
   const activeRoleTrack = ROLE_TRACK_MAP[roleTrack];
+  const activeCaseStudy = CASE_STUDY_MAP[caseStudy];
+  const t = I18N[langMode];
   const [focusedSector, setFocusedSector] = useState<PhaseId | null>(null);
   const [mapOpen, setMapOpen] = useState(true);
   const miniDraggingRef = useRef(false);
@@ -279,8 +292,27 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const miniOffY = (miniH - layout.height * miniScale) / 2;
 
   const vp = viewportRef.current;
-  const vpW = vp ? vp.clientWidth : 1000;
-  const vpH = vp ? vp.clientHeight : 700;
+  const vpW = vp ? vp.clientWidth : 1280;
+  const vpH = vp ? vp.clientHeight : 800;
+
+  // Canvas Virtualization: viewport frustum culling with generous buffer so panning has zero pop-in
+  const visibleNodes = useMemo(() => {
+    const pad = 340;
+    const minX = -camera.x / camera.scale - pad;
+    const maxX = (-camera.x + vpW) / camera.scale + pad;
+    const minY = -camera.y / camera.scale - pad;
+    const maxY = (-camera.y + vpH) / camera.scale + pad;
+    return layout.nodes.filter((pos) => {
+      if (pos.node.id === selectedNodeId || pos.node.id === activePacketStep?.nodeId) return true;
+      return (
+        pos.x + pos.width >= minX &&
+        pos.x <= maxX &&
+        pos.y + pos.height >= minY &&
+        pos.y <= maxY
+      );
+    });
+  }, [layout.nodes, camera.x, camera.y, camera.scale, vpW, vpH, selectedNodeId, activePacketStep]);
+
   const viewRectX = miniOffX + (-camera.x / camera.scale) * miniScale;
   const viewRectY = miniOffY + (-camera.y / camera.scale) * miniScale;
   const viewRectW = (vpW / camera.scale) * miniScale;
@@ -529,6 +561,17 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         >
           {journeyActive ? <Square className="h-2.5 w-2.5 fill-current" aria-hidden="true" /> : <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />}
           <span>{journeyActive ? 'Stop' : 'Journey'}</span>
+        </button>
+
+        {/* Print-Ready A0 Vector Poster SVG Export */}
+        <button
+          type="button"
+          onClick={() => downloadPosterSvg(layout, theme)}
+          title={`Export current ${treeStyle} layout as print-ready A0 vector SVG`}
+          className="hidden items-center gap-1 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] px-2 py-1 font-mono text-[10px] font-medium text-[var(--text-secondary)] backdrop-blur-sm transition-colors hover:border-[var(--text-primary)] hover:text-[var(--text-primary)] lg:flex"
+        >
+          <Download className="h-3 w-3" aria-hidden="true" />
+          <span>{t.exportPoster}</span>
         </button>
 
         {/* Radial Sector Clear chip */}
@@ -891,6 +934,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 !dstNode ||
                 !activeRoleTrack.nodeIds.has(srcNode.id) ||
                 !activeRoleTrack.nodeIds.has(dstNode.id));
+            const caseMuted =
+              caseStudy !== 'none' &&
+              (!srcNode ||
+                !dstNode ||
+                !activeCaseStudy.nodeIds.has(srcNode.id) ||
+                !activeCaseStudy.nodeIds.has(dstNode.id));
             const packetMuted = Boolean(activePacket);
             const sectorMuted = Boolean(
               focusedSector &&
@@ -905,7 +954,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 ? 0.08
                 : focusMuted || sectorMuted
                   ? 0.09
-                  : fresherMuted || roleMuted
+                  : fresherMuted || roleMuted || caseMuted
                     ? 0.14
                     : edge.isFeedbackLoop
                       ? 0.54
@@ -930,6 +979,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               !focusMuted &&
               !fresherMuted &&
               !roleMuted &&
+              !caseMuted &&
               !sectorMuted &&
               (isActiveEdge ||
                 Boolean(edge.label) ||
@@ -1027,14 +1077,15 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           </motion.div>
         )}
 
-        {/* Semantic Animated Graph Nodes */}
-        {layout.nodes.map((pos) => {
+        {/* Semantic Animated Graph Nodes (viewport frustum culled for scale) */}
+        {visibleNodes.map((pos) => {
           const accent = PHASE_MAP[pos.node.phaseId].accent;
           const isSelected = selectedNodeId === pos.node.id || activePacketStep?.nodeId === pos.node.id;
           const inLineage = lineage ? lineage.nodeIds.has(pos.node.id) : false;
           const dimmedByFocus = Boolean((focusMode || selectedNodeId) && lineage && !inLineage);
           const dimmedByFresher = fresherOnly && !pos.node.fresherEssential && !isSelected;
           const dimmedByRole = roleTrack !== 'all' && !activeRoleTrack.nodeIds.has(pos.node.id) && !isSelected;
+          const dimmedByCase = caseStudy !== 'none' && !activeCaseStudy.nodeIds.has(pos.node.id) && !isSelected;
           const dimmedByPacket = Boolean(activePacket && !packetVisitedIds.has(pos.node.id));
           const dimmedBySector = Boolean(
             focusedSector && treeStyle === 'radial' && pos.node.phaseId !== focusedSector && !isSelected
@@ -1050,11 +1101,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 (selectedNodeId && inLineage && !isSelected) ||
                   (activePacket && packetVisitedIds.has(pos.node.id) && !isSelected)
               )}
-              dimmed={dimmedByFocus || dimmedByFresher || dimmedByRole || dimmedByPacket || dimmedBySector}
+              dimmed={dimmedByFocus || dimmedByFresher || dimmedByRole || dimmedByCase || dimmedByPacket || dimmedBySector}
               learned={learnedSet.has(pos.node.id)}
               sizeVerdict={getSizeVerdict(pos.node, companySize)}
               blastRadius={getBlastRadius(pos.node)}
               showBlastBadge={showBlastBadges}
+              infraHint={INFRA_HINTS[pos.node.id]}
               onSelect={onSelectNode}
             />
           );
@@ -1224,6 +1276,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               Track: {activeRoleTrack.label}
             </span>
           )}
+          {caseStudy !== 'none' && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--text-primary)]">
+              Case: {activeCaseStudy.label}
+            </span>
+          )}
           {fresherOnly && (
             <span className="inline-flex items-center gap-1 rounded-full bg-[var(--cta-bg)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--cta-text)]">
               <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
@@ -1246,7 +1303,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 {treeStyle}
               </span>
               <span className="font-mono-tabular shrink-0 text-[var(--text-muted)]">
-                {layout.nodes.length}
+                {visibleNodes.length < layout.nodes.length
+                  ? `${visibleNodes.length}/${layout.nodes.length}`
+                  : layout.nodes.length}
               </span>
             </div>
 

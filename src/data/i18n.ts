@@ -1,0 +1,186 @@
+import type { LangMode, PhaseId } from '../types/production';
+
+export interface LangStrings {
+  label: string;
+  nativeLabel: string;
+  sidebarTitle: string;
+  filterPlaceholder: string;
+  sizeLens: string;
+  roleTrack: string;
+  caseStudy: string;
+  quickActions: string;
+  fresherMode: string;
+  focusMode: string;
+  teamPack: string;
+  exportPoster: string;
+  exportPack: string;
+  importPack: string;
+  masteryProgress: string;
+  phaseShort: Record<PhaseId, string>;
+}
+
+export const LANG_OPTIONS: Array<{ id: LangMode; short: string; label: string }> = [
+  { id: 'en', short: 'EN', label: 'English' },
+  { id: 'simple', short: 'Easy', label: 'Simple English' },
+  { id: 'hi', short: 'HI', label: 'Hindi' },
+  { id: 'es', short: 'ES', label: 'Espanol' },
+  { id: 'ja', short: 'JA', label: 'Japanese' },
+];
+
+export const I18N: Record<LangMode, LangStrings> = {
+  en: {
+    label: 'English',
+    nativeLabel: 'English',
+    sidebarTitle: 'Command Tree',
+    filterPlaceholder: 'Filter nodes, tools, AI, roles...',
+    sizeLens: 'Company Size Lens',
+    roleTrack: 'Role Track',
+    caseStudy: 'Case Study Preset',
+    quickActions: 'Quick actions',
+    fresherMode: 'Fresher Mode',
+    focusMode: 'Focus Mode',
+    teamPack: 'Team Blueprint Pack',
+    exportPoster: 'A0 SVG',
+    exportPack: 'Export JSON',
+    importPack: 'Import JSON',
+    masteryProgress: 'Mastery Progress',
+    phaseShort: {
+      strategy: 'Strategy',
+      design: 'Design',
+      teams: 'Teams',
+      collab: 'Collab',
+      git: 'Git & Dev',
+      review: 'PR Review',
+      cicd: 'CI/CD',
+      infra: 'Infra/Data',
+      sre: 'SRE & Ops',
+      security: 'Security',
+      growth: 'Growth',
+      ai: 'AI Agents',
+    },
+  },
+  simple: {
+    label: 'Simple English',
+    nativeLabel: 'Simple',
+    sidebarTitle: 'Big Picture Map',
+    filterPlaceholder: 'Search any step or tool...',
+    sizeLens: 'How Big Is Your Company?',
+    roleTrack: 'Which Job Are You?',
+    caseStudy: 'Real Company Example',
+    quickActions: 'Quick Buttons',
+    fresherMode: 'Beginner Path',
+    focusMode: 'Spotlight One Step',
+    teamPack: 'Save / Share Setup',
+    exportPoster: 'Print Map',
+    exportPack: 'Save File',
+    importPack: 'Load File',
+    masteryProgress: 'Steps Learned',
+    phaseShort: {
+      strategy: 'Plan',
+      design: 'Look & UX',
+      teams: 'People',
+      collab: 'Teamwork',
+      git: 'Write Code',
+      review: 'Check Code',
+      cicd: 'Auto Test',
+      infra: 'Servers',
+      sre: 'Watch Live',
+      security: 'Stay Safe',
+      growth: 'Learn More',
+      ai: 'AI Helpers',
+    },
+  },
+  hi: {
+    label: 'Hindi',
+    nativeLabel: 'हिन्दी',
+    sidebarTitle: 'कमांड ट्री',
+    filterPlaceholder: 'नोड, टूल या रोल खोजें...',
+    sizeLens: 'कंपनी का आकार',
+    roleTrack: 'रोल ट्रैक',
+    caseStudy: 'केस स्टडी',
+    quickActions: 'त्वरित क्रियाएं',
+    fresherMode: 'फ्रेशर मोड',
+    focusMode: 'फोकस मोड',
+    teamPack: 'टीम ब्लूप्रिंट पैक',
+    exportPoster: 'A0 SVG',
+    exportPack: 'JSON निर्यात',
+    importPack: 'JSON आयात',
+    masteryProgress: 'सीखने की प्रगति',
+    phaseShort: {
+      strategy: 'योजना',
+      design: 'डिज़ाइन',
+      teams: 'टीम',
+      collab: 'सहयोग',
+      git: 'गिट और कोड',
+      review: 'PR रिव्यू',
+      cicd: 'CI/CD',
+      infra: 'इन्फ्रा',
+      sre: 'SRE/ऑप्स',
+      security: 'सुरक्षा',
+      growth: 'ग्रोथ',
+      ai: 'AI एजेंट',
+    },
+  },
+  es: {
+    label: 'Espanol',
+    nativeLabel: 'Espanol',
+    sidebarTitle: 'Arbol de Comandos',
+    filterPlaceholder: 'Buscar nodos, herramientas, roles...',
+    sizeLens: 'Tamano de Empresa',
+    roleTrack: 'Ruta por Rol',
+    caseStudy: 'Caso Real',
+    quickActions: 'Acciones rapidas',
+    fresherMode: 'Modo Junior',
+    focusMode: 'Modo Enfoque',
+    teamPack: 'Paquete de Equipo',
+    exportPoster: 'A0 SVG',
+    exportPack: 'Exportar JSON',
+    importPack: 'Importar JSON',
+    masteryProgress: 'Progreso',
+    phaseShort: {
+      strategy: 'Estrategia',
+      design: 'Diseno',
+      teams: 'Equipos',
+      collab: 'Rituales',
+      git: 'Git/Dev',
+      review: 'Revision PR',
+      cicd: 'CI/CD',
+      infra: 'Infra',
+      sre: 'SRE/Ops',
+      security: 'Seguridad',
+      growth: 'Metricas',
+      ai: 'Agentes IA',
+    },
+  },
+  ja: {
+    label: 'Japanese',
+    nativeLabel: '日本語',
+    sidebarTitle: 'コマンドツリー',
+    filterPlaceholder: 'ノード・ツール・役割を検索...',
+    sizeLens: '会社規模レンズ',
+    roleTrack: 'ロール別トラック',
+    caseStudy: '企業プリセット',
+    quickActions: 'クイック操作',
+    fresherMode: '初学者モード',
+    focusMode: 'フォーカス',
+    teamPack: 'チーム設定パック',
+    exportPoster: 'A0 SVG',
+    exportPack: 'JSON出力',
+    importPack: 'JSON読込',
+    masteryProgress: '学習進捗',
+    phaseShort: {
+      strategy: '企画・戦略',
+      design: 'デザイン',
+      teams: '組織・役割',
+      collab: '協働',
+      git: '開発・Git',
+      review: 'PRレビュー',
+      cicd: 'CI/CD',
+      infra: 'インフラ',
+      sre: 'SRE運用',
+      security: 'セキュリティ',
+      growth: '改善・成長',
+      ai: 'AI開発',
+    },
+  },
+};

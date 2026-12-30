@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import { ICON_MAP } from '../lib/icons';
 import type { PositionedNode } from '../lib/layout';
+import type { InfraHint } from '../data/enrichment';
 import type { BlastRadius, SizeVerdict } from '../types/production';
 
 interface GraphNodeProps {
@@ -15,6 +16,7 @@ interface GraphNodeProps {
   sizeVerdict: SizeVerdict | null;
   blastRadius?: BlastRadius;
   showBlastBadge?: boolean;
+  infraHint?: InfraHint;
   onSelect: (id: string) => void;
 }
 
@@ -50,10 +52,24 @@ export const GraphNode = memo(function GraphNode({
   sizeVerdict,
   blastRadius,
   showBlastBadge,
+  infraHint,
   onSelect,
 }: GraphNodeProps) {
   const { node, x, y, width, height } = pos;
   const Icon = ICON_MAP[node.icon];
+
+  const hoverTitle = infraHint
+    ? `${node.title} | p99: ${infraHint.latency} | Cost trap: ${infraHint.costTrap}`
+    : undefined;
+
+  const infraChip = infraHint ? (
+    <span
+      title={hoverTitle}
+      className="pointer-events-none absolute right-1.5 -bottom-2 z-10 rounded border border-[var(--border-grid)] bg-[var(--bg-panel)] px-1 py-[1px] font-mono text-[8px] font-medium text-[var(--text-secondary)]"
+    >
+      {infraHint.latency}
+    </span>
+  ) : null;
 
   const blastPill =
     showBlastBadge && blastRadius ? (
@@ -87,6 +103,7 @@ export const GraphNode = memo(function GraphNode({
     return (
       <motion.button
         type="button"
+        title={hoverTitle}
         onClick={() => onSelect(node.id)}
         aria-pressed={selected}
         {...motionProps}
@@ -94,6 +111,7 @@ export const GraphNode = memo(function GraphNode({
         className="group absolute flex items-center gap-2 text-left"
       >
         {blastPill}
+        {infraChip}
         <span
           className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
             selected
@@ -136,6 +154,7 @@ export const GraphNode = memo(function GraphNode({
     return (
       <motion.button
         type="button"
+        title={hoverTitle}
         onClick={() => onSelect(node.id)}
         aria-pressed={selected}
         {...motionProps}
@@ -143,6 +162,7 @@ export const GraphNode = memo(function GraphNode({
         className={`group absolute flex items-center gap-2 rounded-full border px-3 text-left transition-colors ${focusRing}`}
       >
         {blastPill}
+        {infraChip}
         <span
           className="semantic-dot flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-grid)] bg-[var(--bg-surface)]"
           style={{ color: accent }}
@@ -177,6 +197,7 @@ export const GraphNode = memo(function GraphNode({
     return (
       <motion.button
         type="button"
+        title={hoverTitle}
         onClick={() => onSelect(node.id)}
         aria-pressed={selected}
         {...motionProps}
@@ -184,6 +205,7 @@ export const GraphNode = memo(function GraphNode({
         className={`group absolute flex items-center gap-2.5 rounded-[6px] border border-dashed px-2.5 text-left transition-colors ${focusRing}`}
       >
         {blastPill}
+        {infraChip}
         <span
           className={`relative flex h-8 w-8 shrink-0 rotate-45 items-center justify-center rounded-[4px] border transition-colors ${
             selected
@@ -220,6 +242,7 @@ export const GraphNode = memo(function GraphNode({
   return (
     <motion.button
       type="button"
+      title={hoverTitle}
       onClick={() => onSelect(node.id)}
       aria-pressed={selected}
       {...motionProps}
@@ -227,6 +250,7 @@ export const GraphNode = memo(function GraphNode({
       className={`group absolute flex flex-col justify-between rounded-[6px] border p-2 text-left transition-colors ${focusRing}`}
     >
       {blastPill}
+      {infraChip}
       <div className="flex items-center justify-between gap-1.5">
         <span className="flex items-center gap-1.5 min-w-0">
           <span

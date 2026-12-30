@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search,
@@ -17,9 +17,11 @@ import {
   TrendingUp,
   ArrowUpRight,
   Minimize2,
+  Download,
+  Upload,
 } from 'lucide-react';
-import { PHASES, NODES_BY_PHASE, SIZE_META, ROLE_TRACKS, ROLE_TRACK_MAP } from '../data';
-import type { CompanySize, PhaseId, ProductionNode, RoleTrackId, ThemeMode, ViewId } from '../types/production';
+import { PHASES, NODES_BY_PHASE, SIZE_META, ROLE_TRACKS, ROLE_TRACK_MAP, CASE_STUDIES, CASE_STUDY_MAP, I18N, LANG_OPTIONS } from '../data';
+import type { CaseStudyId, CompanySize, FontPreset, LangMode, PhaseId, ProductionNode, RoleTrackId, ThemeMode, ViewId } from '../types/production';
 
 interface SidebarProps {
   open: boolean;
@@ -47,6 +49,14 @@ interface SidebarProps {
   onSetCompanySize: (s: CompanySize) => void;
   roleTrack: RoleTrackId;
   onSetRoleTrack: (r: RoleTrackId) => void;
+  caseStudy: CaseStudyId;
+  onSetCaseStudy: (c: CaseStudyId) => void;
+  fontPreset: FontPreset;
+  onSetFontPreset: (f: FontPreset) => void;
+  langMode: LangMode;
+  onSetLangMode: (l: LangMode) => void;
+  onExportPack: () => void;
+  onImportPack: (file: File) => void;
   showBlastBadges: boolean;
   onToggleBlastBadges: () => void;
   onExpandAllPhases: () => void;
@@ -92,6 +102,14 @@ export function Sidebar({
   onSetCompanySize,
   roleTrack,
   onSetRoleTrack,
+  caseStudy,
+  onSetCaseStudy,
+  fontPreset,
+  onSetFontPreset,
+  langMode,
+  onSetLangMode,
+  onExportPack,
+  onImportPack,
   showBlastBadges,
   onToggleBlastBadges,
   onExpandAllPhases,
@@ -104,6 +122,8 @@ export function Sidebar({
   const [filter, setFilter] = useState('');
   const [treeFilter, setTreeFilter] = useState<TreeFilter>('all');
   const [copiedLink, setCopiedLink] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const t = I18N[langMode];
   const [expandedPhases, setExpandedPhases] = useState<Set<PhaseId>>(
     () => new Set(['strategy', 'git', 'review', 'cicd', 'ai'])
   );
@@ -164,10 +184,10 @@ export function Sidebar({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-[12.5px] font-semibold tracking-tight text-[var(--text-primary)]">
-                    Command Tree
+                    {t.sidebarTitle}
                   </span>
                   <span className="font-mono-tabular rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[9.5px] text-[var(--text-secondary)]">
-                    v0.6
+                    v0.7
                   </span>
                 </div>
                 <div className="flex items-center gap-1">
@@ -201,7 +221,7 @@ export function Sidebar({
                   type="search"
                   value={filter}
                   onChange={(e) => setFilter(e.target.value)}
-                  placeholder="Filter nodes, tools, AI, roles..."
+                  placeholder={t.filterPlaceholder}
                   aria-label="Filter production tree nodes"
                   className="h-8 w-full rounded-md border border-[var(--border-grid)] bg-[var(--bg-node)] pr-9 pl-8 text-[12px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--text-primary)] focus:outline-none"
                 />
@@ -256,7 +276,7 @@ export function Sidebar({
               <section aria-label="Company size lens">
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                    Company Size Lens
+                    {t.sizeLens}
                   </span>
                   {companySize !== 'all' && (
                     <span className="font-mono text-[9.5px] text-[var(--text-secondary)]">
@@ -307,7 +327,7 @@ export function Sidebar({
               <section aria-label="Role day in my life tracks">
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                    Role Track
+                    {t.roleTrack}
                   </span>
                   {roleTrack !== 'all' && (
                     <span className="font-mono text-[9.5px] text-[var(--text-secondary)]">
@@ -342,10 +362,87 @@ export function Sidebar({
                 )}
               </section>
 
+              {/* Real Company Case Study Presets */}
+              <section aria-label="Real company case study presets">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                    {t.caseStudy}
+                  </span>
+                  {caseStudy !== 'none' && (
+                    <span className="font-mono text-[9.5px] text-[var(--text-secondary)]">
+                      {CASE_STUDY_MAP[caseStudy].scale}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {CASE_STUDIES.map((cs) => {
+                    const active = caseStudy === cs.id;
+                    return (
+                      <button
+                        key={cs.id}
+                        type="button"
+                        onClick={() => onSetCaseStudy(cs.id)}
+                        aria-pressed={active}
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                          active
+                            ? 'border-[var(--cta-bg)] bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-grid)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {cs.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+                {caseStudy !== 'none' && (
+                  <div className="mt-1.5 space-y-0.5 text-[10px] leading-snug text-[var(--text-secondary)]">
+                    <p className="font-mono text-[9.5px] text-[var(--text-primary)]">{CASE_STUDY_MAP[caseStudy].stack}</p>
+                    <p>{CASE_STUDY_MAP[caseStudy].summary}</p>
+                  </div>
+                )}
+              </section>
+
+              {/* Team Blueprint JSON Pack Export / Import */}
+              <section aria-label="Team blueprint pack">
+                <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                  {t.teamPack}
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onExportPack}
+                    className="flex items-center justify-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1 text-[10.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-grid)] hover:text-[var(--text-primary)]"
+                  >
+                    <Download className="h-3 w-3" aria-hidden="true" />
+                    <span>{t.exportPack}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="flex items-center justify-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-1 text-[10.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-grid)] hover:text-[var(--text-primary)]"
+                  >
+                    <Upload className="h-3 w-3" aria-hidden="true" />
+                    <span>{t.importPack}</span>
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="application/json,.json"
+                    aria-label="Import onboarding JSON pack"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) onImportPack(f);
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+              </section>
+
               {/* Quick Actions 2x2 Grid */}
               <section aria-label="Quick actions">
                 <div className="mb-1.5 text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
-                  Quick actions
+                  {t.quickActions}
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
                   <button
@@ -359,7 +456,7 @@ export function Sidebar({
                     }`}
                   >
                     <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="text-[11px] font-medium">Fresher Mode</span>
+                    <span className="text-[11px] font-medium">{t.fresherMode}</span>
                   </button>
 
                   <button
@@ -410,7 +507,7 @@ export function Sidebar({
                   <div className="flex items-center gap-1.5">
                     <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                     <span className="text-[12px] font-semibold">
-                      {focusMode ? 'Focus Mode Active' : 'Focus Mode'}
+                      {focusMode ? `${t.focusMode} Active` : t.focusMode}
                     </span>
                   </div>
                   <span className="rounded border border-[var(--cta-border)] px-1 py-0.5 font-mono text-[10px] font-medium">
@@ -529,7 +626,7 @@ export function Sidebar({
                                   {phase.index}
                                 </span>
                                 <span className="truncate text-[12px] font-medium text-[var(--text-body)] group-hover:text-[var(--text-primary)]">
-                                  {phase.shortTitle}
+                                  {t.phaseShort[phase.id]}
                                 </span>
                                 <span className="font-mono-tabular ml-auto rounded-full bg-[var(--bg-surface)] px-1.5 py-0.5 text-[9.5px] text-[var(--text-muted)]">
                                   {phaseLearned > 0 ? `${phaseLearned}/${nodes.length}` : nodes.length}
@@ -612,7 +709,7 @@ export function Sidebar({
             <div className="space-y-2.5 border-t border-[var(--border-grid)] bg-[var(--bg-rail)] p-3">
               <div>
                 <div className="mb-1 flex items-center justify-between text-[10px]">
-                  <span className="text-[var(--text-secondary)]">Mastery Progress</span>
+                  <span className="text-[var(--text-secondary)]">{t.masteryProgress}</span>
                   <span className="font-mono-tabular text-[var(--text-primary)]">{progressPct}% ({learnedSet.size}/{totalNodes})</span>
                 </div>
                 <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--border-subtle)]">
@@ -656,6 +753,54 @@ export function Sidebar({
                     </button>
                   );
                 })}
+              </div>
+
+              {/* Font Legibility & Language Switchers */}
+              <div className="grid grid-cols-2 gap-1.5">
+                <div
+                  role="group"
+                  aria-label="Font legibility preset"
+                  className="grid grid-cols-3 gap-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+                >
+                  {(
+                    [
+                      ['geist', 'Aa'],
+                      ['mono', 'M_'],
+                      ['readable', 'Ez'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onSetFontPreset(id)}
+                      aria-pressed={fontPreset === id}
+                      title={`Font preset: ${id}`}
+                      className={`rounded-[3px] py-0.5 font-mono text-[9.5px] font-semibold transition-colors ${
+                        fontPreset === id
+                          ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+
+                <label className="sr-only" htmlFor="lang-select">
+                  Language preset
+                </label>
+                <select
+                  id="lang-select"
+                  value={langMode}
+                  onChange={(e) => onSetLangMode(e.target.value as LangMode)}
+                  className="h-6 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 font-mono text-[10px] text-[var(--text-primary)] focus:border-[var(--text-primary)] focus:outline-none"
+                >
+                  {LANG_OPTIONS.map((opt) => (
+                    <option key={opt.id} value={opt.id}>
+                      {opt.short} - {opt.label}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               <div className="space-y-1.5">
