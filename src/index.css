@@ -1,0 +1,314 @@
+@import "tailwindcss";
+@import "@fontsource/geist-sans/400.css";
+@import "@fontsource/geist-sans/500.css";
+@import "@fontsource/geist-sans/600.css";
+@import "@fontsource/geist-sans/700.css";
+@import "@fontsource/geist-mono/400.css";
+@import "@fontsource/geist-mono/500.css";
+@import "@fontsource/geist-mono/600.css";
+
+@theme {
+  --font-sans: "Geist Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+:root,
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-void: #000000;
+  --bg-rail: #060606;
+  --bg-topbar: #050505;
+  --bg-panel: #080808;
+  --bg-surface: #111111;
+  --bg-elevated: #171717;
+  --bg-hover: #1d1d1d;
+  --bg-node: #0e0e0e;
+  --bg-node-active: #1a1a1a;
+  --bg-column: rgba(8, 8, 8, 0.72);
+  --bg-column-head: #0b0b0b;
+  --bg-code: #050505;
+  --bg-code-head: #0d0d0d;
+  --bg-badge-live: #07150d;
+  --border-badge-live: #1f3d2b;
+  --text-badge-live: #4ade80;
+
+  --border-subtle: #1f1f1f;
+  --border-grid: #333333;
+  --border-strong: #52525b;
+
+  --text-primary: #ffffff;
+  --text-secondary: #a1a1aa;
+  --text-body: #e4e4e7;
+  --text-muted: #808089;
+
+  --cta-bg: #ffffff;
+  --cta-text: #000000;
+  --cta-hover: #e5e5e5;
+  --cta-border: rgba(0, 0, 0, 0.16);
+
+  --edge-flow: #4b4b52;
+  --edge-gate: #8e8e98;
+  --edge-muted: #3f3f46;
+  --edge-active: #ffffff;
+  --arrow-muted: #52525b;
+
+  --grid-dot: #222222;
+  --grid-line: rgba(51, 51, 51, 0.24);
+  --dialog-backdrop: rgba(0, 0, 0, 0.78);
+  --dialog-shadow: 0 24px 80px rgba(0, 0, 0, 0.85);
+  --hud-bg: rgba(8, 8, 8, 0.94);
+
+  --scrollbar-thumb: #4b4b52;
+  --scrollbar-track: #0a0a0a;
+
+  --status-ok-bg: #08120c;
+  --status-ok-border: #1f3d2b;
+  --status-ok-text: #4ade80;
+  --status-err-bg: #1a0a0a;
+  --status-err-border: #7f1d1d;
+  --status-err-text: #f87171;
+  --status-warn-text: #f59e0b;
+
+  --accent-saturation: 1;
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-void: #ffffff;
+  --bg-rail: #fafafa;
+  --bg-topbar: #ffffff;
+  --bg-panel: #fafafa;
+  --bg-surface: #f4f4f5;
+  --bg-elevated: #ececef;
+  --bg-hover: #e4e4e7;
+  --bg-node: #ffffff;
+  --bg-node-active: #f4f4f5;
+  --bg-column: rgba(250, 250, 250, 0.88);
+  --bg-column-head: #f4f4f5;
+  --bg-code: #fafafa;
+  --bg-code-head: #f0f0f2;
+  --bg-badge-live: #ecfdf5;
+  --border-badge-live: #86efac;
+  --text-badge-live: #15803d;
+
+  --border-subtle: #e4e4e7;
+  --border-grid: #d4d4d8;
+  --border-strong: #71717a;
+
+  --text-primary: #09090b;
+  --text-secondary: #52525b;
+  --text-body: #27272a;
+  --text-muted: #686872;
+
+  --cta-bg: #09090b;
+  --cta-text: #ffffff;
+  --cta-hover: #27272a;
+  --cta-border: rgba(255, 255, 255, 0.22);
+
+  --edge-flow: #a1a1aa;
+  --edge-gate: #52525b;
+  --edge-muted: #d4d4d8;
+  --edge-active: #09090b;
+  --arrow-muted: #a1a1aa;
+
+  --grid-dot: #e4e4e7;
+  --grid-line: rgba(212, 212, 216, 0.55);
+  --dialog-backdrop: rgba(9, 9, 11, 0.42);
+  --dialog-shadow: 0 24px 70px rgba(9, 9, 11, 0.16);
+  --hud-bg: rgba(255, 255, 255, 0.94);
+
+  --scrollbar-thumb: #a1a1aa;
+  --scrollbar-track: #f4f4f5;
+
+  --status-ok-bg: #ecfdf5;
+  --status-ok-border: #86efac;
+  --status-ok-text: #15803d;
+  --status-err-bg: #fef2f2;
+  --status-err-border: #fca5a5;
+  --status-err-text: #b91c1c;
+  --status-warn-text: #b45309;
+}
+
+html[data-mono="true"] {
+  --accent-saturation: 0;
+}
+
+html[data-high-contrast="true"][data-theme="dark"] {
+  --border-subtle: #333333;
+  --border-grid: #52525b;
+  --text-secondary: #d4d4d8;
+  --text-muted: #a1a1aa;
+}
+
+html[data-high-contrast="true"][data-theme="light"] {
+  --border-subtle: #a1a1aa;
+  --border-grid: #52525b;
+  --text-secondary: #27272a;
+  --text-muted: #3f3f46;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-void);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  overflow: hidden;
+  accent-color: var(--cta-bg);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.semantic-dot,
+.semantic-stroke {
+  filter: saturate(var(--accent-saturation));
+  transition: filter 180ms ease;
+}
+
+.canvas-dot-grid {
+  background-color: var(--bg-void);
+  background-image: radial-gradient(circle, var(--grid-dot) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.canvas-fine-grid {
+  background-color: var(--bg-void);
+  background-image:
+    linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+
+.kbd-cap {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 4px;
+  border: 1px solid var(--border-grid);
+  background-color: var(--bg-surface);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.geist-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  .geist-scroll {
+    scrollbar-width: auto;
+  }
+  .geist-scroll::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  .geist-scroll::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 9999px;
+  }
+  .geist-scroll::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+:where(a:any-link, button, input, select, textarea, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus-visible {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 9999;
+  padding: 8px 14px;
+  border-radius: 6px;
+  background: var(--cta-bg);
+  color: var(--cta-text);
+  font-weight: 600;
+  font-size: 13px;
+  text-decoration: none;
+}
+
+dialog.geist-dialog:modal {
+  overscroll-behavior: contain;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--border-grid);
+  border-radius: 12px;
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  box-shadow: var(--dialog-shadow);
+}
+
+dialog.geist-dialog::backdrop {
+  background: var(--dialog-backdrop);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+@keyframes edgeDashFlow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.edge-dash-animate {
+  animation: edgeDashFlow 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .edge-dash-animate {
+    animation: none;
+  }
+}
+
+::selection {
+  background: var(--cta-bg);
+  color: var(--cta-text);
+}

@@ -1,0 +1,54 @@
+# Plain-English Production Engineering Glossary (`docs/GLOSSARY.md`)
+
+Quick-reference companion mirrored inside `src/data/glossary.ts`.
+
+- **ADR (Architecture Decision Record):** A short 1-page markdown doc recording *what* technical choice the team made, *alternatives considered*, and *why*.
+- **API Contract:** The agreed-upon request/response shape (OpenAPI, GraphQL, or Protobuf) between Frontend and Backend so both can work in parallel.
+- **AppSec:** Application Security: securing the app code itself (auth, injection prevention, dependencies, secrets).
+- **Blue-Green Deployment:** Running two identical production copies (Blue = old, Green = new) and flipping router traffic to Green once verified, keeping Blue ready for instant rollback.
+- **Canary Deployment:** Releasing new code to a tiny slice of real users first (e.g., 1% → 10% → 50% → 100%) to catch bugs before everyone sees them.
+- **CI/CD:** Continuous Integration (auto-test/build every push) and Continuous Delivery/Deployment (auto-ship passing builds safely to environments).
+- **CODEOWNERS:** A repo file that automatically requests review from the right owning team whenever specific folders/files change.
+- **Conventional Commits:** Structured commit messages like `feat(auth): add oauth refresh` or `fix(cart): prevent negative qty` that automate changelogs and versioning.
+- **DAST:** Dynamic Application Security Testing: attacking your *running* staging app automatically to find real runtime vulnerabilities.
+- **Dead Letter Queue (DLQ):** A holding queue where failed background jobs land so they can be inspected and retried instead of silently vanishing.
+- **Devcontainer:** A Docker-backed preconfigured dev environment so every engineer gets the exact same compiler, tools, and dependencies in one click.
+- **E2E Test:** End-to-End test (e.g., Playwright) that drives a real headless browser like a human clicking login, checkout, etc.
+- **Error Budget:** The allowed amount of downtime/errors derived from your SLO (e.g., 99.9% uptime leaves ~43 min/month of budget to ship fast).
+- **Expand-Contract Migration:** Zero-downtime DB schema change pattern: add new column → write both → backfill → read new → remove old.
+- **Feature Flag:** A runtime on/off switch in code that lets teams merge incomplete features safely and roll them out or kill them instantly without redeploying.
+- **FinOps:** Cloud financial operations: tracking and optimizing servers, storage, and database spend.
+- **Hotfix:** An urgent minimal patch pushed directly to fix a broken production issue, bypassing normal sprint queues (never bypassing tests!).
+- **IaC (Infrastructure as Code):** Defining servers, VPCs, DNS, and databases in version-controlled code (Terraform/Pulumi) instead of clicking cloud dashboards.
+- **Idempotency:** Making an API operation safe to retry: charging a card twice with the same idempotency key only bills the user once.
+- **Incident Commander (IC):** The single calm coordinator leading a SEV war room: delegates tasks and keeps focus on restoring service, not typing fixes themselves.
+- **JWT / OIDC / OAuth2:** Standard protocols proving *who you are* (AuthN: OIDC/JWT) and *what you're allowed to do* (AuthZ: OAuth2 scopes/RBAC).
+- **LGTM:** "Looks Good To Me": reviewer approval on a PR.
+- **Load Balancer:** Traffic cop distributing incoming user requests evenly across healthy backend servers.
+- **Merge Queue:** Automated staging line that batches approved PRs, re-runs CI on the *combined* result, and merges safely so `main` never breaks.
+- **MTTR:** Mean Time To Recovery: average time it takes to restore service after an outage starts.
+- **N+1 Query:** A sneaky performance bug running 1 query for a list of N items plus N extra queries inside a loop instead of 1 batch/join query.
+- **Observability:** Understanding *why* a system behaves weirdly from outside via **Logs** (what happened), **Metrics** (how much/fast), and **Traces** (where time went).
+- **OKRs:** Objectives and Key Results: measurable quarterly goals tying engineering work to business outcomes.
+- **On-Call:** Rotating shift where an engineer carries the pager (PagerDuty/Opsgenie) to respond quickly if production alerts fire.
+- **OpenTelemetry (OTel):** Vendor-neutral open standard for collecting logs, metrics, and traces from any service.
+- **Post-Mortem (Blameless):** A written review after an incident focusing on *system gaps and action items*, never blaming individuals.
+- **PRD:** Product Requirements Document: explains the user problem, success metrics, scope, and non-goals before coding starts.
+- **RBAC:** Role-Based Access Control: granting permissions by role (`viewer`, `editor`, `admin`) under least-privilege rules.
+- **Rebase:** Replaying your branch commits cleanly on top of the latest `main` so Git history stays linear and easy to read.
+- **RFC (Request for Comments):** Technical design proposal circulated for peer feedback *before* writing major code.
+- **RICE:** Prioritization score (`Reach × Impact × Confidence ÷ Effort`) used by PMs to rank roadmap items objectively.
+- **SAST:** Static Application Security Testing: scanning *source code* for risky patterns (SQLi, XSS) without running it.
+- **SBOM:** Software Bill of Materials: complete inventory of every open-source library inside your build so zero-day vulnerabilities are found immediately.
+- **SCA:** Software Composition Analysis: checking third-party packages for known CVEs and license issues.
+- **SEV-0 / SEV-1 / SEV-2 / SEV-3:** Incident severity ladder (`SEV-0` total outage/breach → `SEV-3` minor non-blocking bug).
+- **SLI / SLO / SLA:** Indicator (actual measurement, e.g., 99.95% OK), Objective (internal target, e.g., 99.9%), Agreement (contract with customers + refund penalty).
+- **SLSA / Cosign:** Supply-chain security standards proving a container image was genuinely built by your trusted CI and not tampered with.
+- **Squash Merge:** Combining all messy WIP commits in a PR into one clean commit on `main`.
+- **STRIDE:** Threat-modeling checklist (`Spoofing, Tampering, Repudiation, Info Disclosure, Denial of Service, Elevation of Privilege`).
+- **Trunk-Based Dev:** Branching style where devs merge tiny short-lived branches (< 1 to 2 days) straight into `main` using feature flags.
+- **WAF:** Web Application Firewall: blocks malicious HTTP traffic (SQLi bots, DDoS floods) at the edge before it touches your servers.
+- **AI Spec Pack:** Structured prompt context giving coding agents clear acceptance criteria, file targets, constraints, and verification commands.
+- **Agent Sandbox:** Isolated ephemeral container with no prod secrets and restricted network where autonomous coding agents run safely.
+- **Eval Harness:** Automated benchmark suite scoring AI outputs, prompts, and agent edits for accuracy, latency, and regressions.
+- **Slopsquatting:** Supply-chain attack where attackers register fake npm/PyPI package names commonly hallucinated by AI tools.
