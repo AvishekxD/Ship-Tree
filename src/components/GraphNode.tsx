@@ -112,7 +112,7 @@ export const GraphNode = memo(function GraphNode({
         onClick={() => onSelect(node.id)}
         aria-pressed={selected}
         style={posStyle}
-        className="group absolute flex items-center gap-2 text-left"
+        className="group pointer-events-auto absolute flex items-center gap-2 text-left"
       >
         {blastPill}
         {infraChip}
@@ -162,7 +162,7 @@ export const GraphNode = memo(function GraphNode({
         onClick={() => onSelect(node.id)}
         aria-pressed={selected}
         style={posStyle}
-        className={`group absolute flex items-center gap-2 rounded-full border px-3 text-left transition-colors ${focusRing}`}
+        className={`group pointer-events-auto absolute flex items-center gap-2 rounded-full border px-3 text-left transition-colors ${focusRing}`}
       >
         {blastPill}
         {infraChip}
@@ -204,7 +204,7 @@ export const GraphNode = memo(function GraphNode({
         onClick={() => onSelect(node.id)}
         aria-pressed={selected}
         style={posStyle}
-        className={`group absolute flex items-center gap-2.5 rounded-[6px] border border-dashed px-2.5 text-left transition-colors ${focusRing}`}
+        className={`group pointer-events-auto absolute flex items-center gap-2.5 rounded-[6px] border border-dashed px-2.5 text-left transition-colors ${focusRing}`}
       >
         {blastPill}
         {infraChip}
@@ -247,7 +247,7 @@ export const GraphNode = memo(function GraphNode({
       onClick={() => onSelect(node.id)}
       aria-pressed={selected}
       style={posStyle}
-      className={`group absolute flex flex-col justify-between rounded-[6px] border p-2 text-left transition-colors ${focusRing}`}
+      className={`group pointer-events-auto absolute flex flex-col justify-between rounded-[6px] border p-2 text-left transition-colors ${focusRing}`}
     >
       {blastPill}
       {infraChip}

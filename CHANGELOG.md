@@ -2,6 +2,14 @@
 
 All notable changes to **ShipTree** are documented in full inside [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
+## [1.0.1] - 2026-12-30
+
+### Fixed (v1.0 Deep Bug Hunt & UI/UX Polish)
+- **Canvas Layering & Edges (`GraphCanvas`, `GraphEdgesCanvas`):** Moved column backdrops and pyramid tier bands into a separate `z-0` layer strictly below the `z-[1]` 2D `<canvas>` edges, with interactive headers and nodes on `z-[2]` (`pointer-events-auto`); added cached SVG path sampling (`M/L/Q/C`) for directed arrowheads and exact flow pulse tracking along Bezier, curved, and 90-degree orthogonal paths; respected `monoMode` and `--status-err-text` for escalation/failure edges; fixed redundant radial fan cache check
+- **Embed Mode & Drawer (`App`, `InspectorDrawer`):** Preserved `?embed=1` in `replaceState` URL sync; eliminated the dead 48px gap above `InspectorDrawer` in embed mode; wrapped `exportLineagePng` calls with error handling
+- **Camera, HUD & Keyboard (`usePanZoom`, `GraphCanvas`):** Exposed `setCamera` so switching back to a cached `treeStyle` syncs culling and zoom label; cancelled `wheelSettleRef` on `pointerdown`; framed focused radial sectors with `fitBox` and extra top clearance; stacked the failure blast banner above packet/journey HUDs and hid the shape legend during active failure simulation; cleared `failureNodeId` when switching views; guarded spatial Arrow-Key navigation against modifiers and editable inputs and panned to the selected node
+- **PNG Export & v1.0 Panels (`exportLineagePng`, `InterviewSimLab`, `StackOnboardingPanel`, `ArchDiffPanel`, `StudyPathsPanel`):** Awaited `document.fonts.ready`, measured Risk pill width after setting font, truncated long titles/taglines/handoffs; interleaved `InterviewSimLab` answer candidates and disabled scoring with 0 picks; cleaned up copy timer, preserved pathname in generated `ONBOARDING.md` links, and added `aria-live` copy announcement; padded `ArchDiffPanel` selects and added same-preset hint; memoized `learnedSet` in `StudyPathsPanel`
+
 ## [1.0.0] - 2026-12-30
 
 ### Added (Final Speed Upgrades + 8 v1.0 Features)

@@ -2,6 +2,17 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [1.0.1] - 2026-12-30
+
+### Fixed (v1.0 Deep Bug Hunt & UI/UX Polish)
+- Fixed canvas stacking order so column backdrops and pyramid tier bands sit on `z-0`, 2D `<canvas>` edges sit on `z-[1]`, and interactive headers/nodes sit on `z-[2]`
+- Added cached SVG path sampling in `GraphEdgesCanvas` for directed arrowheads and exact flow pulse interpolation on all edge geometries; replaced hardcoded `#ef4444` with theme/mono-aware tokens
+- Preserved `?embed=1` in `replaceState` URL sync and removed the 48px top gap on `InspectorDrawer` in embed mode
+- Added `setCamera` to `usePanZoom` to sync culling/zoom when restoring cached cameras, cancelled wheel settle timer on `pointerdown`, and framed radial sector focus with top clearance
+- Fixed failure HUD / packet HUD / legend overlaps, cleared `failureNodeId` when leaving graph view, and guarded spatial Arrow-Key navigation against modifiers/inputs
+- Fixed `exportLineagePng` font readiness, Risk pill width measurement, and text truncation
+- Interleaved `InterviewSimLab` candidates and disabled scoring with 0 picks; fixed `StackOnboardingPanel` timer cleanup, subpath links, and `aria-live`; polished `ArchDiffPanel` selects and same-preset message; memoized `StudyPathsPanel` `learnedSet`
+
 ## [1.0.0] - 2026-12-30
 
 ### Added (Final Speed Upgrades + 8 v1.0 Features)

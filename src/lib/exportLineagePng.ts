@@ -19,10 +19,22 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number)
   return lines;
 }
 
+function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  let out = text;
+  while (out.length > 1 && ctx.measureText(`${out}...`).width > maxWidth) {
+    out = out.slice(0, -1);
+  }
+  return `${out}...`;
+}
+
 /** Generate a crisp 1200x630 social/README PNG card of a node and its immediate lineage. */
 export async function exportLineagePng(nodeId: string, theme: ThemeMode): Promise<void> {
   const node = NODE_MAP[nodeId];
   if (!node) return;
+  if (typeof document !== 'undefined' && document.fonts?.ready) {
+    await document.fonts.ready;
+  }
   const phase = PHASE_MAP[node.phaseId];
   const blast = getBlastRadius(node);
   const incoming = (INCOMING_EDGES[node.id] ?? []).map((e) => NODE_MAP[e.from]).filter(Boolean).slice(0, 4);
@@ -59,27 +71,29 @@ export async function exportLineagePng(nodeId: string, theme: ThemeMode): Promis
   ctx.fillText(`SHIPTREE  |  PHASE ${phase.index}: ${phase.title.toUpperCase()}  |  ${node.shortCode}`, 92, 85);
 
   // Blast pill
+  const pillText = `RISK: ${blast.toUpperCase()}`;
+  ctx.font = '600 14px "Geist Mono", monospace';
+  const pw = ctx.measureText(pillText).width + 32;
   ctx.fillStyle = panel;
   ctx.strokeStyle = border;
   ctx.lineWidth = 1.5;
-  const pillText = `RISK: ${blast.toUpperCase()}`;
-  const pw = ctx.measureText(pillText).width + 32;
   ctx.beginPath();
   ctx.roundRect(W - 68 - pw, 58, pw, 36, 18);
   ctx.fill();
   ctx.stroke();
   ctx.fillStyle = ink;
-  ctx.font = '600 14px "Geist Mono", monospace';
-  ctx.fillText(pillText, W - 52 - pw, 81);
+  ctx.textAlign = 'center';
+  ctx.fillText(pillText, W - 68 - pw / 2, 81);
+  ctx.textAlign = 'left';
 
   // Title & tagline
   ctx.fillStyle = ink;
   ctx.font = '700 48px "Geist Sans", sans-serif';
-  ctx.fillText(node.title, 68, 162);
+  ctx.fillText(truncateText(ctx, node.title, W - 136), 68, 162);
 
   ctx.fillStyle = muted;
   ctx.font = '400 22px "Geist Sans", sans-serif';
-  ctx.fillText(node.tagline, 68, 204);
+  ctx.fillText(truncateText(ctx, node.tagline, W - 136), 68, 204);
 
   // Plain summary
   ctx.fillStyle = ink;
@@ -113,7 +127,7 @@ export async function exportLineagePng(nodeId: string, theme: ThemeMode): Promis
       ctx.fillText('None (entry / terminal node)', x + 22, boxY + 74);
     } else {
       items.forEach((item, idx) => {
-        ctx.fillText(`• ${item.title} (${item.shortCode})`, x + 22, boxY + 72 + idx * 28);
+        ctx.fillText(truncateText(ctx, `• ${item.title} (${item.shortCode})`, boxW - 44), x + 22, boxY + 72 + idx * 28);
       });
     }
   };

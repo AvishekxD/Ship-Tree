@@ -19,7 +19,7 @@ const PROMPTS: InterviewPrompt[] = [
     level: 'Junior / Mid',
     prompt: 'Users tap Pay twice on spotty mobile networks. Select every production building block required to guarantee safe payment processing and fast recovery.',
     requiredNodeIds: ['inf-auth', 'inf-cache', 'inf-db', 'inf-queue', 'sre-alert', 'cicd-rollback'],
-    candidateNodeIds: ['inf-auth', 'inf-cache', 'inf-db', 'inf-queue', 'sre-alert', 'cicd-rollback', 'des-tokens', 'gro-changelog', 'strat-okrs'],
+    candidateNodeIds: ['inf-cache', 'des-tokens', 'inf-auth', 'cicd-rollback', 'gro-changelog', 'inf-db', 'strat-okrs', 'inf-queue', 'sre-alert'],
     rubricNote: 'Strong answers combine idempotency locks in Redis, ACID DB transactions, async Kafka/SQS receipts, AuthZ checks, alert burn thresholds, and instant rollback.',
   },
   {
@@ -28,7 +28,7 @@ const PROMPTS: InterviewPrompt[] = [
     level: 'Mid / Senior',
     prompt: 'Your 500k-user Postgres table needs to rename column "name" to "full_name" with zero 500 errors during rolling deploy.',
     requiredNodeIds: ['inf-migration', 'git-feature-flag', 'cicd-staging', 'cicd-canary', 'sre-metrics', 'cicd-rollback'],
-    candidateNodeIds: ['inf-migration', 'git-feature-flag', 'cicd-staging', 'cicd-canary', 'sre-metrics', 'cicd-rollback', 'des-a11y', 'gro-sunset', 'sec-pentest'],
+    candidateNodeIds: ['des-a11y', 'inf-migration', 'cicd-canary', 'sec-pentest', 'git-feature-flag', 'sre-metrics', 'gro-sunset', 'cicd-staging', 'cicd-rollback'],
     rubricNote: 'Expand-Contract migration + feature flag + staging + canary monitoring + rollback lets v1 and v2 pods coexist safely.',
   },
   {
@@ -37,7 +37,7 @@ const PROMPTS: InterviewPrompt[] = [
     level: 'System Design',
     prompt: 'Design a global link shortener handling 50k redirects/sec with low latency, abuse protection, and durable analytics.',
     requiredNodeIds: ['inf-dns-cdn', 'inf-waf', 'inf-gateway', 'inf-cache', 'inf-db', 'inf-queue'],
-    candidateNodeIds: ['inf-dns-cdn', 'inf-waf', 'inf-gateway', 'inf-cache', 'inf-db', 'inf-queue', 'des-proto', 'col-demo-retro', 'ai-evals'],
+    candidateNodeIds: ['inf-gateway', 'col-demo-retro', 'inf-dns-cdn', 'inf-queue', 'des-proto', 'inf-cache', 'inf-waf', 'ai-evals', 'inf-db'],
     rubricNote: 'CDN + WAF rate-limits protect the edge, Redis caches hot keys under 2ms, Postgres stores canonical mappings, and Kafka/SQS buffers click analytics asynchronously.',
   },
   {
@@ -46,7 +46,7 @@ const PROMPTS: InterviewPrompt[] = [
     level: 'AI-Native 2026',
     prompt: 'Your org lets AI coding agents open PRs. Pick the exact guardrails needed so agents speed delivery without shipping secrets or broken deps.',
     requiredNodeIds: ['ai-spec', 'ai-sandbox', 'ai-evals', 'ai-sec-scan', 'ai-human-review', 'rev-ci-gate'],
-    candidateNodeIds: ['ai-spec', 'ai-sandbox', 'ai-evals', 'ai-sec-scan', 'ai-human-review', 'rev-ci-gate', 'gro-finops', 'des-crit', 'strat-ceo'],
+    candidateNodeIds: ['ai-sandbox', 'des-crit', 'ai-evals', 'rev-ci-gate', 'gro-finops', 'ai-spec', 'ai-human-review', 'strat-ceo', 'ai-sec-scan'],
     rubricNote: 'Clear specs, isolated sandbox branches, automated evals, slopsquatting/secret scans, branch protection CI gates, and human review keep AI agents safe.',
   },
 ];
@@ -145,8 +145,9 @@ export function InterviewSimLab() {
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={picked.size === 0}
             onClick={() => setScored(true)}
-            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--cta-bg)] px-4 py-2 text-[12px] font-semibold text-[var(--cta-text)]"
+            className="inline-flex items-center gap-1.5 rounded-md bg-[var(--cta-bg)] px-4 py-2 text-[12px] font-semibold text-[var(--cta-text)] disabled:cursor-not-allowed disabled:opacity-45"
           >
             <Award className="h-3.5 w-3.5" aria-hidden="true" />
             Score Architecture
@@ -159,6 +160,9 @@ export function InterviewSimLab() {
             <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             Clear Picks
           </button>
+          {picked.size === 0 && (
+            <span className="text-[11.5px] text-[var(--text-muted)]">Pick at least one building block first.</span>
+          )}
         </div>
 
         {scored && (

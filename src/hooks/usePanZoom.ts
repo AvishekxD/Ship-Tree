@@ -96,6 +96,10 @@ export function usePanZoom(
     if (e.button !== 0 && e.button !== 1) return;
     const target = e.target as HTMLElement;
     if (target.closest('button, a, input, select, [data-no-pan="true"]')) return;
+    if (wheelSettleRef.current !== null) {
+      window.clearTimeout(wheelSettleRef.current);
+      wheelSettleRef.current = null;
+    }
     lastDragMovedRef.current = false;
     const cur = cameraRef.current;
     dragRef.current = {
@@ -241,6 +245,7 @@ export function usePanZoom(
     zoomBy,
     fitBox,
     focusPoint,
+    setCamera: commitCamera,
     consumeDragMoved,
     handlers: {
       onPointerDown,

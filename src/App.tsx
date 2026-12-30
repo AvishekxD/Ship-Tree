@@ -199,6 +199,7 @@ export function App() {
   // URL Deep-Linking sync preserving window.location.hash
   useEffect(() => {
     const sp = new URLSearchParams();
+    if (isEmbed) sp.set('embed', '1');
     if (activeView !== 'graph') sp.set('view', activeView);
     if (selectedNodeId) sp.set('node', selectedNodeId);
     if (prefs.fresherOnly) sp.set('mode', 'fresher');
@@ -220,6 +221,7 @@ export function App() {
     const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
     window.history.replaceState(null, '', nextUrl);
   }, [
+    isEmbed,
     activeView,
     selectedNodeId,
     prefs.fresherOnly,
@@ -540,7 +542,10 @@ export function App() {
 
   const handleSwitchView = useCallback((nextView: ViewId) => {
     setActiveView(nextView);
-    if (nextView !== 'graph') setSelectedNodeId(null);
+    if (nextView !== 'graph') {
+      setSelectedNodeId(null);
+      setFailureNodeId(null);
+    }
   }, []);
 
   // Single centralized Escape precedence
@@ -814,6 +819,7 @@ export function App() {
           toolOverride={selectedNodeId ? prefs.teamToolOverrides[selectedNodeId] ?? '' : ''}
           onSaveToolOverride={saveToolOverride}
           theme={prefs.theme}
+          embedMode={isEmbed}
           failureActive={Boolean(selectedNodeId && failureNodeId === selectedNodeId)}
           onToggleFailure={(id) => setFailureNodeId((cur) => (cur === id ? null : id))}
         />

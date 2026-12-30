@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowUpRight, CheckCircle2, Clock } from 'lucide-react';
 import { NODE_MAP } from '../data';
 
@@ -65,7 +65,7 @@ export function StudyPathsPanel({
   onOpenNodeInGraph: (id: string) => void;
 }) {
   const [pathId, setPathId] = useState(STUDY_PATHS[0].id);
-  const learnedSet = new Set(learnedIds);
+  const learnedSet = useMemo(() => new Set(learnedIds), [learnedIds]);
   const path = STUDY_PATHS.find((p) => p.id === pathId) ?? STUDY_PATHS[0];
   const validNodes = path.nodeIds.map((id) => NODE_MAP[id]).filter(Boolean);
   const doneCount = validNodes.filter((n) => learnedSet.has(n.id)).length;

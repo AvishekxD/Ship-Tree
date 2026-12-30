@@ -248,6 +248,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const [focusedSector, setFocusedSector] = useState<PhaseId | null>(null);
   const [mapOpen, setMapOpen] = useState(true);
   const miniDraggingRef = useRef(false);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const worldRef = useRef<HTMLDivElement | null>(null);
   const edgesCanvasRef = useRef<GraphEdgesCanvasHandle | null>(null);
   const miniRectRef = useRef<HTMLSpanElement | null>(null);
@@ -296,9 +297,14 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const applyCameraDom = useCallback((cam: CameraState) => {
     savedCamerasRef.current[treeStyleRef.current] = cam;
+    const tx = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.scale})`;
+    const backdrop = backdropRef.current;
+    if (backdrop) {
+      backdrop.style.transform = tx;
+    }
     const world = worldRef.current;
     if (world) {
-      world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.scale})`;
+      world.style.transform = tx;
       world.dataset.lod = cam.scale < 0.42 ? 'far' : 'near';
     }
     edgesCanvasRef.current?.draw(cam);
@@ -325,7 +331,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   }, [savedCamerasRef]);
 
   const initialCam = savedCamerasRef.current[treeStyle] ?? { x: 24, y: 12, scale: 0.78 };
-  const { camera, cameraRef, isDragging, viewportRef, zoomBy, fitBox, focusPoint, consumeDragMoved, handlers } =
+  const { camera, cameraRef, isDragging, viewportRef, zoomBy, fitBox, focusPoint, setCamera, consumeDragMoved, handlers } =
     usePanZoom(initialCam, applyCameraDom);
 
   useEffect(() => {
@@ -402,12 +408,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     lastFittedStyleRef.current = treeStyle;
     const saved = savedCamerasRef.current[treeStyle];
     if (saved) {
-      applyCameraDom(saved);
+      setCamera(saved);
       return;
     }
     const id = window.requestAnimationFrame(() => fitInitialForStyle());
     return () => window.cancelAnimationFrame(id);
-  }, [treeStyle, fitInitialForStyle, savedCamerasRef, applyCameraDom]);
+  }, [treeStyle, fitInitialForStyle, savedCamerasRef, setCamera]);
 
   const focusNodeInternal = useCallback(
     (nodeId: string) => {
@@ -478,14 +484,28 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   useEffect(() => {
     if (treeStyle !== 'radial' || !focusedSector) return;
     const id = window.requestAnimationFrame(() => {
-      const col = layoutRef.current.columns.find((c) => c.phase.id === focusedSector);
-      if (col && col.hubX !== undefined && col.hubY !== undefined) {
-        // Offset hub downward slightly at 0.50 scale so top arc clears focus chip cleanly
+      const cur = layoutRef.current;
+      const col = cur.columns.find((c) => c.phase.id === focusedSector);
+      const sectorNodes = cur.nodes.filter((n) => n.node.phaseId === focusedSector);
+      if (sectorNodes.length > 0) {
+        let minX = col ? col.x : Number.POSITIVE_INFINITY;
+        let minY = col ? col.y : Number.POSITIVE_INFINITY;
+        let maxX = col ? col.x + col.width : Number.NEGATIVE_INFINITY;
+        let maxY = col ? col.y + col.height : Number.NEGATIVE_INFINITY;
+        for (const n of sectorNodes) {
+          minX = Math.min(minX, n.x);
+          minY = Math.min(minY, n.y);
+          maxX = Math.max(maxX, n.x + n.width);
+          maxY = Math.max(maxY, n.y + n.height);
+        }
+        // Extra top clearance so top nodes never tuck under the canvas toolbar or focus chip
+        fitBox(minX - 24, minY - 120, maxX - minX + 48, maxY - minY + 180, 48);
+      } else if (col && col.hubX !== undefined && col.hubY !== undefined) {
         focusPoint(col.hubX, col.hubY + 140, 0.5);
       }
     });
     return () => window.cancelAnimationFrame(id);
-  }, [focusedSector, treeStyle, focusPoint]);
+  }, [focusedSector, treeStyle, fitBox, focusPoint]);
 
   const activeStepNodeId = activePacketStep?.nodeId ?? null;
   useEffect(() => {
@@ -711,10 +731,18 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         }
         // Spatial Arrow-Key Navigation: jump to visually nearest node in that direction
         if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+          const t = e.target as HTMLElement | null;
+          if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) {
+            return;
+          }
           e.preventDefault();
           if (!selectedNodeId) {
             const first = layout.nodes[0];
-            if (first) onSelectNode(first.node.id);
+            if (first) {
+              onSelectNode(first.node.id);
+              focusNodeInternal(first.node.id);
+            }
             return;
           }
           const cur = layout.nodeLookup[selectedNodeId];
@@ -739,7 +767,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               bestId = candidate.node.id;
             }
           }
-          if (bestId) onSelectNode(bestId);
+          if (bestId) {
+            onSelectNode(bestId);
+            focusNodeInternal(bestId);
+          }
         }
       }}
       aria-label="Interactive A to Z production tree canvas"
@@ -949,7 +980,50 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         </a>
       )}
 
-      {/* Viewport-sized DPR-scaled 2D <canvas> edges & flow pulses */}
+      {/* Layer 0: Column backdrops & pyramid tier bands (strictly BELOW the 2D canvas edges) */}
+      <div
+        ref={backdropRef}
+        aria-hidden="true"
+        style={{
+          width: layout.width,
+          height: layout.height,
+          transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
+          transformOrigin: '0 0',
+          willChange: 'transform',
+        }}
+        className="pointer-events-none absolute top-0 left-0 z-0"
+      >
+        {treeStyle === 'pyramid' &&
+          layout.tierBands?.map((band) => (
+            <div
+              key={band.label}
+              style={{ top: band.y, left: 0, width: layout.width }}
+              className="pointer-events-none absolute flex items-center justify-center"
+            >
+              <span className="rounded-full border border-[var(--border-grid)] bg-[var(--bg-panel)] px-3 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
+                {band.label}
+              </span>
+            </div>
+          ))}
+
+        {treeStyle !== 'radial' &&
+          layout.columns.map((col) => (
+            <div
+              key={`bg-${col.phase.id}`}
+              style={{
+                left: 0,
+                top: 0,
+                width: col.width,
+                height: col.height,
+                transform: `translate3d(${col.x}px, ${col.y}px, 0)`,
+                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms ease, height 240ms ease',
+              }}
+              className="pointer-events-none absolute rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-column)]"
+            />
+          ))}
+      </div>
+
+      {/* Layer 1: Viewport-sized DPR-scaled 2D <canvas> edges, arrowheads & flow pulses */}
       <GraphEdgesCanvas
         ref={edgesCanvasRef}
         layout={layout}
@@ -971,7 +1045,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         failureEdgeIds={failureBlast?.edgeIds ?? null}
       />
 
-      {/* GPU-accelerated world container (transform & LOD updated directly via DOM ref during drag/wheel) */}
+      {/* Layer 2: GPU-accelerated world container for interactive headers & nodes (strictly ABOVE edges) */}
       <div
         ref={worldRef}
         data-lod={camera.scale < 0.42 ? 'far' : 'near'}
@@ -982,21 +1056,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           transformOrigin: '0 0',
           willChange: 'transform',
         }}
-        className="canvas-world relative"
+        className="canvas-world pointer-events-none relative z-[2]"
       >
-        {treeStyle === 'pyramid' &&
-          layout.tierBands?.map((band) => (
-            <div
-              key={band.label}
-              aria-hidden="true"
-              style={{ top: band.y, left: 0, width: layout.width }}
-              className="pointer-events-none absolute flex items-center justify-center"
-            >
-              <span className="rounded-full border border-[var(--border-grid)] bg-[var(--bg-panel)] px-3 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
-                {band.label}
-              </span>
-            </div>
-          ))}
 
         {layout.columns.map((col) => {
           const { phase, collapsed } = col;
@@ -1075,7 +1136,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 transform: `translate3d(${col.x}px, ${col.y}px, 0)`,
                 transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms ease, height 240ms ease',
               }}
-              className="pointer-events-none absolute rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-column)]"
+              className="pointer-events-none absolute rounded-lg"
             >
               <div
                 data-no-pan="true"
@@ -1254,9 +1315,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             initial={{ y: 20, opacity: 0 }}
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 20, opacity: 0 }}
-            className={`pointer-events-auto absolute bottom-14 left-3 z-30 flex items-center gap-3 rounded-xl border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5 py-2 text-[12px] text-[var(--status-err-text)] semantic-dot sm:bottom-3 ${
-              selectedNodeId ? 'right-3 sm:right-[456px]' : 'right-3 sm:right-[230px]'
-            }`}
+            className={`pointer-events-auto absolute left-3 z-30 flex items-center gap-3 rounded-xl border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5 py-2 text-[12px] text-[var(--status-err-text)] semantic-dot ${
+              activePacket || activeJourneyPhase ? 'bottom-32 sm:bottom-24' : 'bottom-14 sm:bottom-3'
+            } ${selectedNodeId ? 'right-3 sm:right-[456px]' : 'right-3 sm:right-[230px]'}`}
           >
             <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="truncate font-medium">
@@ -1409,7 +1470,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       </AnimatePresence>
 
       {/* Bottom Left: Legend */}
-      {!activePacket && !activeJourneyPhase && (
+      {!activePacket && !activeJourneyPhase && !(failureNodeId && failureBlast) && (
         <div
           data-no-pan="true"
           className={`pointer-events-auto absolute bottom-3 left-3 z-20 hidden max-w-[calc(100%-250px)] flex-wrap items-center gap-3 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] px-3 py-1.5 text-[10.5px] text-[var(--text-secondary)] lg:flex ${hudBlur}`}

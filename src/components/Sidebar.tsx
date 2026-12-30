@@ -203,7 +203,7 @@ export function Sidebar({
                     {t.sidebarTitle}
                   </span>
                   <span className="font-mono-tabular rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[9.5px] text-[var(--text-secondary)]">
-                    v1.0
+                    v1.0.1
                   </span>
                 </div>
                 <div className="flex items-center gap-1">

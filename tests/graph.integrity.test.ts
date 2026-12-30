@@ -18,6 +18,7 @@ import {
   ROLE_TRACKS,
   WALKTHROUGH,
   getSizeVerdict,
+  traceFailureBlast,
   validateGraphData,
 } from '../src/data';
 import { computeGraphLayout } from '../src/lib/layout';
@@ -198,6 +199,15 @@ describe('ShipTree Knowledge Graph Integrity', () => {
     expect(sampleSvg.startsWith('<?xml')).toBe(true);
     expect(sampleSvg).toContain('width="1189mm"');
     expect(sampleSvg).toContain('</svg>');
+  });
+
+  it('traces downstream failure blast radius without looping or crashing', () => {
+    const blast = traceFailureBlast('inf-db', 3);
+    expect(blast.nodeIds.has('inf-db')).toBe(true);
+    expect(blast.nodeIds.size).toBeGreaterThanOrEqual(2);
+    expect(blast.edgeIds.size).toBeGreaterThanOrEqual(1);
+    const empty = traceFailureBlast('non-existent-id', 3);
+    expect(empty.nodeIds.size).toBe(1);
   });
 
   it('returns coherent Company Size Lens verdicts', () => {

@@ -50,6 +50,7 @@ interface InspectorDrawerProps {
   toolOverride?: string;
   onSaveToolOverride?: (id: string, text: string) => void;
   theme?: ThemeMode;
+  embedMode?: boolean;
   failureActive?: boolean;
   onToggleFailure?: (id: string) => void;
 }
@@ -70,6 +71,7 @@ export function InspectorDrawer({
   toolOverride = '',
   onSaveToolOverride,
   theme = 'dark',
+  embedMode = false,
   failureActive = false,
   onToggleFailure,
 }: InspectorDrawerProps) {
@@ -124,7 +126,9 @@ export function InspectorDrawer({
           animate={{ x: 0, opacity: 1 }}
           exit={{ x: '100%', opacity: 0 }}
           transition={{ type: 'spring', stiffness: 420, damping: 44 }}
-          className="fixed top-12 right-0 bottom-0 z-40 flex w-full max-w-[440px] flex-col overflow-hidden border-l border-[var(--border-grid)] bg-[var(--bg-panel)] shadow-2xl"
+          className={`fixed right-0 bottom-0 z-40 flex w-full max-w-[440px] flex-col overflow-hidden border-l border-[var(--border-grid)] bg-[var(--bg-panel)] shadow-2xl ${
+            embedMode ? 'top-0' : 'top-12'
+          }`}
         >
           {/* Header */}
           <div className="border-b border-[var(--border-grid)] bg-[var(--bg-topbar)] p-4">
@@ -215,7 +219,11 @@ export function InspectorDrawer({
 
               <button
                 type="button"
-                onClick={() => void exportLineagePng(node.id, theme)}
+                onClick={() => {
+                  exportLineagePng(node.id, theme).catch((err) => {
+                    console.error('[ShipTree] PNG export failed:', err);
+                  });
+                }}
                 aria-label="Export PNG social card for this node"
                 title="Export PNG Card"
                 className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-grid)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--text-primary)] hover:text-[var(--text-primary)]"

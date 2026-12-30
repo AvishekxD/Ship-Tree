@@ -50,7 +50,7 @@ export function ArchDiffPanel({ onOpenNodeInGraph }: { onOpenNodeInGraph: (id: s
           <select
             value={leftId}
             onChange={(e) => setLeftId(e.target.value as DiffPresetId)}
-            className="rounded-md border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[11.5px] text-[var(--text-primary)]"
+            className="rounded-md border border-[var(--border-grid)] bg-[var(--bg-surface)] py-1.5 pl-2.5 pr-7 font-mono text-[11.5px] text-[var(--text-primary)]"
           >
             {PRESETS.map((p) => (
               <option key={p.id} value={p.id}>{p.label}</option>
@@ -63,7 +63,7 @@ export function ArchDiffPanel({ onOpenNodeInGraph }: { onOpenNodeInGraph: (id: s
           <select
             value={rightId}
             onChange={(e) => setRightId(e.target.value as DiffPresetId)}
-            className="rounded-md border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[11.5px] text-[var(--text-primary)]"
+            className="rounded-md border border-[var(--border-grid)] bg-[var(--bg-surface)] py-1.5 pl-2.5 pr-7 font-mono text-[11.5px] text-[var(--text-primary)]"
           >
             {PRESETS.map((p) => (
               <option key={p.id} value={p.id}>{p.label}</option>
@@ -83,6 +83,12 @@ export function ArchDiffPanel({ onOpenNodeInGraph }: { onOpenNodeInGraph: (id: s
           </span>
         </div>
       </div>
+
+      {leftId === rightId && (
+        <div className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-[12px] text-[var(--text-secondary)]">
+          Base and Compare are the same preset ({leftLabel}). Choose a different preset to view additions and removals.
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         <div className="rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-4">

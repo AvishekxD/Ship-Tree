@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, Download } from 'lucide-react';
 import { downloadBlob } from '../lib/storage';
 
@@ -46,6 +46,12 @@ export function StackOnboardingPanel() {
   const [copied, setCopied] = useState(false);
   const timerRef = useRef<number | null>(null);
 
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
   const toggle = (tool: string) => {
     setSelected((prev) => {
       const next = new Set(prev);
@@ -56,7 +62,10 @@ export function StackOnboardingPanel() {
   };
 
   const markdown = useMemo(() => {
-    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://shiptree.app';
+    const base =
+      typeof window !== 'undefined'
+        ? `${window.location.origin}${window.location.pathname}`
+        : 'https://shiptree.app/';
     const lines = [
       `# ${teamName}: Engineering Onboarding`,
       ``,
@@ -69,7 +78,7 @@ export function StackOnboardingPanel() {
       lines.push(`## ${grp.group}`);
       for (const tool of active) {
         const nid = TOOL_NODE_MAP[tool];
-        lines.push(`- **${tool}** ([open in ShipTree](${origin}/?node=${nid}))`);
+        lines.push(`- **${tool}** ([open in ShipTree](${base}?node=${nid}))`);
       }
       lines.push('');
     }
@@ -136,6 +145,9 @@ export function StackOnboardingPanel() {
       <div className="flex flex-col overflow-hidden rounded-lg border border-[var(--border-grid)] bg-[var(--bg-code)] lg:col-span-6">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-code-head)] px-3.5 py-2.5">
           <span className="font-mono text-[11px] text-[var(--text-primary)]">ONBOARDING.md</span>
+          <span role="status" aria-live="polite" className="visually-hidden">
+            {copied ? 'Copied ONBOARDING.md' : ''}
+          </span>
           <div className="flex items-center gap-1.5">
             <button
               type="button"
