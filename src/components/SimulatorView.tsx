@@ -13,11 +13,26 @@ import {
 import { PrTrainerLab } from './labs/PrTrainerLab';
 import { YamlGeneratorLab } from './labs/YamlGeneratorLab';
 import { GitStrategyLab } from './labs/GitStrategyLab';
+import { HttpTraceLab } from './labs/HttpTraceLab';
+import { DbMigrationLab } from './labs/DbMigrationLab';
+import { GitCliLab } from './labs/GitCliLab';
+import { SloCalculatorLab } from './labs/SloCalculatorLab';
+import { PostMortemLab } from './labs/PostMortemLab';
+import { PipelineBuilderLab } from './labs/PipelineBuilderLab';
 import { SIZE_META } from '../data';
 import type { CompanySize } from '../types/production';
 
 interface SimulatorViewProps {
   companySize: CompanySize;
+}
+
+interface PipelineStage {
+  id: string;
+  label: string;
+  cmd: string;
+  durationMs: number;
+  okLog: string;
+  failLog?: string;
 }
 
 const STAGE_SIZE_REQ: Record<string, CompanySize[]> = {
@@ -33,15 +48,6 @@ const STAGE_SIZE_REQ: Record<string, CompanySize[]> = {
   prod: ['startup', 'scaleup', 'enterprise'],
 };
 
-interface PipelineStage {
-  id: string;
-  label: string;
-  cmd: string;
-  durationMs: number;
-  okLog: string;
-  failLog?: string;
-}
-
 const PIPELINE_STAGES: PipelineStage[] = [
   { id: 'install', label: 'Install & Remote Cache', cmd: 'npm ci --prefer-offline', durationMs: 420, okLog: 'OK 1,428 pkgs restored · cache hit 91%' },
   { id: 'lint', label: 'Lint, Format & Typecheck', cmd: 'tsc --noEmit && eslint .', durationMs: 480, okLog: 'OK 0 errors · 0 warnings', failLog: 'FAIL src/checkout/total.ts:42: TS2322 Type string not assignable to number' },
@@ -56,7 +62,18 @@ const PIPELINE_STAGES: PipelineStage[] = [
 ];
 
 type StageState = 'idle' | 'running' | 'passed' | 'failed' | 'rolledback';
-type LabMode = 'cicd' | 'incident' | 'pr' | 'yaml' | 'git';
+type LabMode =
+  | 'cicd'
+  | 'http'
+  | 'migration'
+  | 'gitcli'
+  | 'slo'
+  | 'incident'
+  | 'postmortem'
+  | 'builder'
+  | 'pr'
+  | 'yaml'
+  | 'git';
 
 interface IncidentChoice {
   id: string;
@@ -68,65 +85,119 @@ interface IncidentChoice {
   resolved?: boolean;
 }
 
-const INCIDENT_STEPS: Array<{
-  prompt: string;
-  log: string;
-  choices: IncidentChoice[];
-}> = [
+interface IncidentScenario {
+  id: string;
+  label: string;
+  initialImpact: number;
+  steps: Array<{ prompt: string; log: string; choices: IncidentChoice[] }>;
+}
+
+const INCIDENT_SCENARIOS: IncidentScenario[] = [
   {
-    prompt: '14:12 UTC: PagerDuty wakes you! checkout-api 5xx jumped to 4.8% six minutes after deploy v3.5.0. What is Step 1?',
-    log: '[ALERT SEV-1] checkout-api error burn rate 14x · ~1 in 20 payments failing',
-    choices: [
+    id: 'checkout-5xx',
+    label: 'Checkout 5xx Spike',
+    initialImpact: 4.8,
+    steps: [
       {
-        id: 'rollback',
-        label: 'Declare SEV-1 in #inc-204 & flip feature flag / trigger instant rollback',
-        outcome: 'good',
-        response: 'Smart move! IC @maya joins, feature flag checkout_dark_v2 flipped OFF in 8 seconds.',
-        nextImpact: 0.4,
-        minutesAdded: 3,
+        prompt: '14:12 UTC: PagerDuty fires! checkout-api 5xx jumped to 4.8% six minutes after deploy v3.5.0. Step 1?',
+        log: '[ALERT SEV-1] checkout-api error burn rate 14x · ~1 in 20 payments failing',
+        choices: [
+          { id: 'rollback', label: 'Declare SEV-1 in #inc-204 & flip feature flag / instant rollback', outcome: 'good', response: 'IC @maya joins, flag flipped OFF in 8s. Errors fall immediately.', nextImpact: 0.4, minutesAdded: 3 },
+          { id: 'debug-solo', label: 'Read source files silently for 30 min before acting', outcome: 'bad', response: 'Users failed checkout for 30 min while debugging silently. Mitigate FIRST!', nextImpact: 8.6, minutesAdded: 30 },
+          { id: 'hotfix-direct', label: 'Push untested emergency patch straight to main bypassing CI', outcome: 'bad', response: 'Bypassing CI introduced a regression breaking cart-api too.', nextImpact: 24.0, minutesAdded: 18 },
+        ],
       },
       {
-        id: 'debug-solo',
-        label: 'Read source files silently for 30 min to find the exact bug before acting',
-        outcome: 'bad',
-        response: 'Ouch! Users kept failing checkout for 30 minutes while you hunted silently. Stop the bleeding FIRST!',
-        nextImpact: 8.6,
-        minutesAdded: 30,
-      },
-      {
-        id: 'hotfix-direct',
-        label: 'Push an untested emergency fix straight to main bypassing CI',
-        outcome: 'bad',
-        response: 'Yikes: bypassing CI introduced a typo that took down cart-api too! Never skip safety gates.',
-        nextImpact: 24.0,
-        minutesAdded: 18,
+        prompt: '14:15 UTC: 5xx rate returned to 0.02%. Next step?',
+        log: '[METRICS] 5xx: 0.02% · p99: 151ms · Pending comms & follow-up',
+        choices: [
+          { id: 'verify-comms', label: 'Post Statuspage update, monitor 15m green, schedule blameless post-mortem', outcome: 'good', response: 'Clean recovery! MTTR = 18m and CI guardrail ticket created.', nextImpact: 0.0, minutesAdded: 15, resolved: true },
+          { id: 'blame-junior', label: 'Close quietly and DM author to "be more careful next time"', outcome: 'bad', response: 'Without systemic guardrails, the exact outage will recur next month.', nextImpact: 2.0, minutesAdded: 45, resolved: true },
+        ],
       },
     ],
   },
   {
-    prompt: '14:15 UTC: Error rate is dropping rapidly back toward 0.02%. What should happen next?',
-    log: '[METRICS] 5xx: 0.02% · p99: 151ms · Waiting on customer comms & stability check',
-    choices: [
+    id: 'db-pool',
+    label: 'DB Pool Exhausted',
+    initialImpact: 12.4,
+    steps: [
       {
-        id: 'verify-comms',
-        label: 'Post honest Statuspage update, monitor 15m green, schedule blameless post-mortem',
-        outcome: 'good',
-        response: 'Resolved cleanly! Customers praise transparency, MTTR = 18m, and systemic CI guardrail ticket filed.',
-        nextImpact: 0.0,
-        minutesAdded: 15,
-        resolved: true,
+        prompt: '09:04 UTC: Serverless traffic burst saturated Postgres max_connections (100/100)! Requests hang with timeout.',
+        log: '[ALERT SEV-1] pg_stat_activity active=100 · pool wait > 5000ms',
+        choices: [
+          { id: 'pooler', label: 'Throttle non-critical cron jobs & route traffic through PgBouncer pooler', outcome: 'good', response: 'Active DB connections drop to 28/100 and p95 latency returns to 48ms!', nextImpact: 0.8, minutesAdded: 6 },
+          { id: 'restart-db', label: 'Reboot primary Postgres instance blindly without shedding load', outcome: 'bad', response: 'Reconnecting thundering herd immediately re-exhausted 100/100 connections!', nextImpact: 32.0, minutesAdded: 22 },
+        ],
       },
       {
-        id: 'blame-junior',
-        label: 'Close Slack quietly and DM the author to "be more careful next time"',
-        outcome: 'bad',
-        response: 'Bad culture! Without a blameless post-mortem and CI guardrail, this exact outage will repeat next month.',
-        nextImpact: 2.0,
-        minutesAdded: 45,
-        resolved: true,
+        prompt: '09:10 UTC: Traffic stabilized. How do we stop this forever?',
+        log: '[METRICS] Connections: 28/100 · Queue shedding active',
+        choices: [
+          { id: 'fix-perm', label: 'Enforce pooler + statement_timeout + load test in CI + post-mortem', outcome: 'good', response: 'Resolved safely! Future spikes scale cleanly without melting Postgres.', nextImpact: 0.0, minutesAdded: 12, resolved: true },
+          { id: 'bump-10k', label: 'Just bump max_connections to 5,000 and call it done', outcome: 'bad', response: 'Huge raw connection counts starve RAM and crash Postgres under burst load.', nextImpact: 9.0, minutesAdded: 35, resolved: true },
+        ],
       },
     ],
   },
+  {
+    id: 'redis-evict',
+    label: 'Redis Evicted Locks',
+    initialImpact: 6.2,
+    steps: [
+      {
+        prompt: '16:40 UTC: Memory hit 100% on Redis because a new cache key lacked TTL! Evictions wiped idempotency locks.',
+        log: '[ALERT SEV-1] redis_evicted_keys +42k/min · memory=100% allkeys-lru',
+        choices: [
+          { id: 'split', label: 'Disable offending feature flag, flush ttl-less prefix safely, separate lock cluster', outcome: 'good', response: 'RAM drops to 38%, idempotency keys safe, zero duplicate charges!', nextImpact: 0.5, minutesAdded: 5 },
+          { id: 'flushall', label: 'Run FLUSHALL on shared prod Redis immediately', outcome: 'bad', response: 'FLUSHALL nuked every active session & lock, causing global logout storm!', nextImpact: 41.0, minutesAdded: 25 },
+        ],
+      },
+      {
+        prompt: '16:45 UTC: Memory healthy. Permanent prevention?',
+        log: '[METRICS] Redis RAM: 38% · Evictions: 0/min',
+        choices: [
+          { id: 'guard', label: 'Isolate cache vs lock Redis + lint rule requiring TTL on redis.set()', outcome: 'good', response: 'Zero future lock evictions! Solid architectural separation.', nextImpact: 0.0, minutesAdded: 10, resolved: true },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'dns-ttl',
+    label: 'Bad DNS TTL Cutover',
+    initialImpact: 18.0,
+    steps: [
+      {
+        prompt: '11:22 UTC: Half the world still hits the retired load balancer IP because DNS TTL was 24 hours (86400s)!',
+        log: '[ALERT SEV-1] Regional 502 spike on old-lb-eu · DNS propagation lagging',
+        choices: [
+          { id: 'proxy', label: 'Keep old LB warm and reverse-proxy traffic to the new origin until TTL expires', outcome: 'good', response: 'Instant zero-error bridge while global caches drain cleanly over 24h!', nextImpact: 0.3, minutesAdded: 7 },
+          { id: 'delete-lb', label: 'Delete the old LB to save $20/day and tell users to clear DNS cache', outcome: 'bad', response: 'Users worldwide hit hard connection refused errors for 24 hours!', nextImpact: 50.0, minutesAdded: 60 },
+        ],
+      },
+      {
+        prompt: '11:29 UTC: Proxy healthy. Next migration rule?',
+        log: '[METRICS] Global 200 OK: 99.97% · Legacy LB proxying cleanly',
+        choices: [
+          { id: 'ttl-runbook', label: 'Update IaC cutover runbook: lower TTL to 60s 48 hours BEFORE any DNS move', outcome: 'good', response: 'Runbook hardened! Future migrations flip cleanly in under 2 minutes.', nextImpact: 0.0, minutesAdded: 10, resolved: true },
+        ],
+      },
+    ],
+  },
+];
+
+const LAB_TABS: Array<[LabMode, string]> = [
+  ['cicd', 'CI/CD Runner'],
+  ['http', 'HTTP Trace'],
+  ['migration', 'DB Migration'],
+  ['gitcli', 'Git CLI Lab'],
+  ['slo', 'SLO Calc'],
+  ['incident', 'SEV-1 Drills'],
+  ['postmortem', 'Post-Mortem'],
+  ['builder', 'Pipeline Quiz'],
+  ['pr', 'PR Bug-Spotter'],
+  ['yaml', 'YAML Gen'],
+  ['git', 'Git Flows'],
 ];
 
 export function SimulatorView({ companySize }: SimulatorViewProps) {
@@ -141,9 +212,11 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
   const [running, setRunning] = useState(false);
   const timerRef = useRef<number[]>([]);
 
-  // Incident state
+  // Incident multi-scenario state
+  const [scenarioIdx, setScenarioIdx] = useState(0);
+  const scenario = INCIDENT_SCENARIOS[scenarioIdx];
   const [incStep, setIncStep] = useState(0);
-  const [incImpact, setIncImpact] = useState(4.8);
+  const [incImpact, setIncImpact] = useState(scenario.initialImpact);
   const [incMinutes, setIncMinutes] = useState(0);
   const [incHistory, setIncHistory] = useState<Array<{ choice: string; response: string; outcome: 'good' | 'bad' }>>([]);
   const [incDone, setIncDone] = useState(false);
@@ -156,6 +229,15 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
   }, []);
 
   useEffect(() => () => clearTimers(), [clearTimers]);
+
+  const switchScenario = (idx: number) => {
+    setScenarioIdx(idx);
+    setIncStep(0);
+    setIncImpact(INCIDENT_SCENARIOS[idx].initialImpact);
+    setIncMinutes(0);
+    setIncHistory([]);
+    setIncDone(false);
+  };
 
   const runPipeline = () => {
     clearTimers();
@@ -235,44 +317,26 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
     setIncMinutes((m) => m + choice.minutesAdded);
     setIncHistory((h) => [...h, { choice: choice.label, response: choice.response, outcome: choice.outcome }]);
     if (choice.resolved) setIncDone(true);
-    else setIncStep((s) => Math.min(INCIDENT_STEPS.length - 1, s + 1));
-  };
-
-  const resetIncident = () => {
-    setIncStep(0);
-    setIncImpact(4.8);
-    setIncMinutes(0);
-    setIncHistory([]);
-    setIncDone(false);
+    else setIncStep((s) => Math.min(scenario.steps.length - 1, s + 1));
   };
 
   return (
     <div className="geist-scroll h-full overflow-y-auto bg-[var(--bg-void)]">
       <div className="mx-auto max-w-6xl px-4 py-8 sm:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--border-grid)] pb-5">
-          <div>
-            <div className="font-mono-tabular text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
-              Interactive Engineering Labs · 5 Hands-On Tools
-            </div>
-            <h2 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
-              Practice Real Production Workflows Safely
-            </h2>
-            <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
-              Run pipelines, survive an outage, spot bugs in a real PR, export CI YAML, and compare Git branching models.
-              {companySize !== 'all' && ` Currently tuned for ${SIZE_META[companySize].label} (${SIZE_META[companySize].team}).`}
-            </p>
+        <div className="border-b border-[var(--border-grid)] pb-5">
+          <div className="font-mono-tabular text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            Interactive Engineering Labs · {LAB_TABS.length} Hands-On Tools
           </div>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+            Practice Real Production Workflows Safely
+          </h2>
+          <p className="mt-1 text-[13px] text-[var(--text-secondary)]">
+            Trace requests, test migrations, run Git commands, calculate SLO budgets, survive 4 outages, and review PRs.
+            {companySize !== 'all' && ` Tuned for ${SIZE_META[companySize].label} (${SIZE_META[companySize].team}).`}
+          </p>
 
-          <div className="flex flex-wrap items-center gap-0.5 rounded-md border border-[var(--border-grid)] bg-[var(--bg-panel)] p-0.5">
-            {(
-              [
-                ['cicd', 'CI/CD Runner'],
-                ['incident', 'SEV-1 Drill'],
-                ['pr', 'PR Bug-Spotter'],
-                ['yaml', 'YAML Generator'],
-                ['git', 'Git Strategies'],
-              ] as const
-            ).map(([id, label]) => (
+          <div className="mt-4 flex flex-wrap items-center gap-1 rounded-md border border-[var(--border-grid)] bg-[var(--bg-panel)] p-1">
+            {LAB_TABS.map(([id, label]) => (
               <button
                 key={id}
                 type="button"
@@ -400,10 +464,7 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
                   deploy-cli v4.2 · github-actions
                 </span>
               </div>
-              <div
-                aria-live="polite"
-                className="geist-scroll min-h-[420px] flex-1 overflow-y-auto p-4 font-mono text-[12px] leading-relaxed"
-              >
+              <div aria-live="polite" className="geist-scroll min-h-[420px] flex-1 overflow-y-auto p-4 font-mono text-[12px] leading-relaxed">
                 {logs.map((line, i) => {
                   const isOk = line.startsWith('  OK') || line.startsWith('✓');
                   const isErr = line.startsWith('✖') || line.startsWith('⛔');
@@ -433,29 +494,45 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
           </div>
         )}
 
+        {mode === 'http' && <HttpTraceLab />}
+        {mode === 'migration' && <DbMigrationLab />}
+        {mode === 'gitcli' && <GitCliLab />}
+        {mode === 'slo' && <SloCalculatorLab />}
+        {mode === 'postmortem' && <PostMortemLab />}
+        {mode === 'builder' && <PipelineBuilderLab />}
+
         {mode === 'incident' && (
           <div className="mt-6 space-y-5">
+            <div className="flex flex-wrap gap-1.5">
+              {INCIDENT_SCENARIOS.map((sc, i) => (
+                <button
+                  key={sc.id}
+                  type="button"
+                  onClick={() => switchScenario(i)}
+                  className={`rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-colors ${
+                    scenarioIdx === i
+                      ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                      : 'border border-[var(--border-grid)] bg-[var(--bg-panel)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  {sc.label}
+                </button>
+              ))}
+            </div>
+
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <div className="rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-4">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Checkout 5xx Rate
-                </div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Error / Impact Rate</div>
                 <div className={`font-mono-tabular mt-1 text-2xl font-semibold ${incImpact > 1 ? 'text-[var(--status-err-text)] semantic-dot' : 'text-[var(--status-ok-text)] semantic-dot'}`}>
                   {incImpact.toFixed(2)}%
                 </div>
               </div>
               <div className="rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-4">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Elapsed Time (MTTR)
-                </div>
-                <div className="font-mono-tabular mt-1 text-2xl font-semibold text-[var(--text-primary)]">
-                  {incMinutes} min
-                </div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Elapsed Time (MTTR)</div>
+                <div className="font-mono-tabular mt-1 text-2xl font-semibold text-[var(--text-primary)]">{incMinutes} min</div>
               </div>
               <div className="rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-4">
-                <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                  Incident Status
-                </div>
+                <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Incident Status</div>
                 <div className="mt-1 flex items-center gap-2 text-lg font-semibold text-[var(--text-primary)]">
                   {incDone ? (
                     <>
@@ -494,13 +571,11 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
               <div className="rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-5">
                 <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--status-err-text)] semantic-dot">
                   <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                  {INCIDENT_STEPS[incStep].log}
+                  {scenario.steps[incStep].log}
                 </div>
-                <h3 className="mt-3 text-[16px] font-semibold text-[var(--text-primary)]">
-                  {INCIDENT_STEPS[incStep].prompt}
-                </h3>
+                <h3 className="mt-3 text-[16px] font-semibold text-[var(--text-primary)]">{scenario.steps[incStep].prompt}</h3>
                 <div className="mt-4 grid grid-cols-1 gap-2.5">
-                  {INCIDENT_STEPS[incStep].choices.map((c) => (
+                  {scenario.steps[incStep].choices.map((c) => (
                     <button
                       key={c.id}
                       type="button"
@@ -520,11 +595,11 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
                 </p>
                 <button
                   type="button"
-                  onClick={resetIncident}
+                  onClick={() => switchScenario(scenarioIdx)}
                   className="mt-4 inline-flex items-center gap-2 rounded-md border border-[var(--cta-border)] bg-[var(--cta-text)] px-4 py-2 text-[12px] font-semibold text-[var(--cta-bg)]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  Replay Incident Drill
+                  Replay Scenario
                 </button>
               </div>
             )}

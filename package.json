@@ -1,7 +1,7 @@
 {
   "name": "shiptree",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "description": "ShipTree: A to Z interactive engineering tree of how tech production software companies work, designed for juniors and freshers.",
   "scripts": {

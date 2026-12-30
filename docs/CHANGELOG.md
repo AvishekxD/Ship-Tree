@@ -2,6 +2,17 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.4.0] - 2026-12-30
+
+### Added (Phase 1: Interactive Labs & Visualizers)
+- `HttpTraceLab.tsx`: 12-hop animated request latency waterfall (`Cache HIT` vs `Cache MISS`)
+- `DbMigrationLab.tsx`: 5-step Expand-Contract visualizer + Naive 1-Step rename crash simulator
+- `GitCliLab.tsx`: safe interactive Git terminal with live commit graph updates
+- `SloCalculatorLab.tsx`: error budget, failed requests, 14.4x burn-rate alert, and infra cost calculator
+- `PostMortemLab.tsx`: blameless incident report builder with blame-language guardrail & Markdown export
+- `PipelineBuilderLab.tsx`: 10-stage drag-and-drop + accessible arrow ordering quiz
+- Expanded `SimulatorView.tsx` to 11 hands-on tabs and 4 branching SEV-1 outage scenarios
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

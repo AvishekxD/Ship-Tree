@@ -2,6 +2,17 @@
 
 All notable changes to **ShipTree** are documented in full inside [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
+## [0.4.0] - 2026-12-30
+
+### Added (Phase 1: Interactive Labs & Visualizers)
+- **HTTP Request Trace Explorer** (`HttpTraceLab.tsx`): 12-hop animated `POST /checkout` waterfall with cache HIT/MISS latency comparison.
+- **Zero-Downtime DB Migration Visualizer** (`DbMigrationLab.tsx`): `Expand -> Dual-Write -> Backfill -> Switch Reads -> Contract` plus Naive 1-Step Crash comparison.
+- **Git CLI Cheat Sheet Lab** (`GitCliLab.tsx`): interactive sandbox terminal + live SVG commit graph for `rebase`, `--force-with-lease`, `revert`, `cherry-pick`, and `reflog`.
+- **SLO & Error Budget Calculator** (`SloCalculatorLab.tsx`): `99.0%` to `99.999%` availability slider, monthly downtime, failed request budget, burn-rate page alerts, and infra cost tier.
+- **Blameless Post-Mortem Writer** (`PostMortemLab.tsx`): structured markdown generator with real-time blame-phrase detection.
+- **Pipeline Drag-and-Drop Builder Quiz** (`PipelineBuilderLab.tsx`): 10-stage ordering game with drag-and-drop and keyboard arrows.
+- **Expanded SEV-1 Outage Drills**: added `DB Pool Exhausted`, `Redis Evicted Locks`, and `Bad DNS TTL Cutover` scenarios.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added & Fixed
