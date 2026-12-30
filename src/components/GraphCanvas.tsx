@@ -42,17 +42,24 @@ import {
   getBlastRadius,
 } from '../data';
 import type { PacketTraceId } from '../data/packetTraces';
-import { computeGraphLayout } from '../lib/layout';
+import { computeGraphLayout, type GraphLayout } from '../lib/layout';
 import { downloadPosterSvg } from '../lib/exportPoster';
 import { usePanZoom } from '../hooks/usePanZoom';
 import { GraphNode } from './GraphNode';
 import { ShipTreeLogo } from './ShipTreeLogo';
 import type { CaseStudyId, CompanySize, EdgeStyle, EdgeType, LangMode, PhaseId, RoleTrackId, ThemeMode, TreeStyle } from '../types/production';
 
+export interface PendingCameraAction {
+  type: 'node' | 'phase' | 'fitAll';
+  id?: string;
+  seq: number;
+}
+
 export interface GraphCanvasHandle {
   focusPhase: (phaseId: PhaseId) => void;
   focusNode: (nodeId: string) => void;
   fitAll: () => void;
+  dismissTransient: () => boolean;
 }
 
 interface GraphCanvasProps {
@@ -61,6 +68,7 @@ interface GraphCanvasProps {
   onClearSelection: () => void;
   collapsedPhases: PhaseId[];
   onToggleCollapsePhase: (id: PhaseId) => void;
+  onExpandPhase: (id: PhaseId) => void;
   learnedSet: Set<string>;
   fresherOnly: boolean;
   focusMode: boolean;
@@ -79,6 +87,8 @@ interface GraphCanvasProps {
   showBlastBadges: boolean;
   theme: ThemeMode;
   langMode: LangMode;
+  pendingAction: PendingCameraAction | null;
+  onConsumePendingAction: (seq: number) => void;
 }
 
 const EDGE_COLOR: Record<EdgeType, string> = {
@@ -90,6 +100,29 @@ const EDGE_COLOR: Record<EdgeType, string> = {
   data: 'var(--edge-muted)',
 };
 
+function computeNodesBounds(layout: GraphLayout): { x: number; y: number; w: number; h: number } {
+  if (layout.nodes.length === 0) {
+    return { x: 0, y: 0, w: layout.width, h: layout.height };
+  }
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const n of layout.nodes) {
+    if (n.x < minX) minX = n.x;
+    if (n.y < minY) minY = n.y;
+    if (n.x + n.width > maxX) maxX = n.x + n.width;
+    if (n.y + n.height > maxY) maxY = n.y + n.height;
+  }
+  for (const c of layout.columns) {
+    if (c.x < minX) minX = c.x;
+    if (c.y < minY) minY = c.y;
+    if (c.x + c.width > maxX) maxX = c.x + c.width;
+    if (c.y + c.height > maxY) maxY = c.y + c.height;
+  }
+  return { x: minX, y: minY, w: Math.max(200, maxX - minX), h: Math.max(200, maxY - minY) };
+}
+
 export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
   {
     selectedNodeId,
@@ -97,6 +130,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     onClearSelection,
     collapsedPhases,
     onToggleCollapsePhase,
+    onExpandPhase,
     learnedSet,
     fresherOnly,
     focusMode,
@@ -115,15 +149,19 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     showBlastBadges,
     theme,
     langMode,
+    pendingAction,
+    onConsumePendingAction,
   },
   ref
 ) {
   const activeRoleTrack = ROLE_TRACK_MAP[roleTrack];
   const activeCaseStudy = CASE_STUDY_MAP[caseStudy];
   const t = I18N[langMode];
+
   const [focusedSector, setFocusedSector] = useState<PhaseId | null>(null);
   const [mapOpen, setMapOpen] = useState(true);
   const miniDraggingRef = useRef(false);
+  const [vpSize, setVpSize] = useState({ w: 1280, h: 800 });
 
   // Packet simulator state (Click-to-Trace on live canvas)
   const [packetId, setPacketId] = useState<PacketTraceId | null>(null);
@@ -148,6 +186,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  // Reset focused radial sector whenever layout leaves radial mode (even via CommandPalette)
+  useEffect(() => {
+    if (treeStyle !== 'radial' && focusedSector !== null) {
+      setFocusedSector(null);
+    }
+  }, [treeStyle, focusedSector]);
+
   const layout = useMemo(
     () =>
       computeGraphLayout(collapsedPhases, treeStyle, {
@@ -159,6 +204,28 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const { camera, isDragging, viewportRef, zoomBy, fitBox, focusPoint, consumeDragMoved, handlers } =
     usePanZoom({ x: 24, y: 12, scale: 0.78 });
+
+  // Track viewport size accurately for frustum culling and minimap rect
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+    const update = () => {
+      setVpSize({ w: el.clientWidth || 1280, h: el.clientHeight || 800 });
+    };
+    update();
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [viewportRef]);
+
+  const scaleRef = useRef(camera.scale);
+  const layoutRef = useRef(layout);
+  useEffect(() => {
+    scaleRef.current = camera.scale;
+  }, [camera.scale]);
+  useEffect(() => {
+    layoutRef.current = layout;
+  }, [layout]);
 
   const animateFlow = showFlowDots && !prefersReducedMotion;
 
@@ -174,31 +241,53 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return new Set(activePacket.steps.slice(0, packetIdx + 1).map((s) => s.nodeId));
   }, [activePacket, packetIdx]);
 
-  // Reframe nicely when treeStyle or focusedSector switches
-  const layoutSizeRef = useRef({ width: layout.width, height: layout.height });
-  layoutSizeRef.current = { width: layout.width, height: layout.height };
+  const fitAllInternal = useCallback(() => {
+    const cur = layoutRef.current;
+    const b = computeNodesBounds(cur);
+    fitBox(b.x, b.y, b.w, b.h, 36);
+  }, [fitBox]);
 
-  const fitCurrentLayout = useCallback(() => {
-    const { width, height } = layoutSizeRef.current;
+  const fitInitialForStyle = useCallback(() => {
+    const cur = layoutRef.current;
     if (treeStyle === 'horizontal') {
       fitBox(20, 12, 1220, 820, 20);
     } else if (treeStyle === 'vertical') {
       fitBox(32, 16, 1290, 920, 20);
     } else if (treeStyle === 'pyramid') {
-      fitBox(240, 24, width - 480, Math.min(height, 1480), 24);
+      const b = computeNodesBounds(cur);
+      fitBox(b.x, b.y, b.w, Math.min(b.h, 1600), 28);
     } else {
-      fitBox(420, 420, width - 840, height - 840, 28);
+      const b = computeNodesBounds(cur);
+      fitBox(b.x, b.y, b.w, b.h, 40);
     }
   }, [treeStyle, fitBox]);
 
+  // Only re-frame when switching treeStyle (skip if a pending deep-link action is taking control)
+  const hadPendingOnMountRef = useRef(Boolean(pendingAction));
   useEffect(() => {
-    const id = window.requestAnimationFrame(() => fitCurrentLayout());
+    if (hadPendingOnMountRef.current) {
+      hadPendingOnMountRef.current = false;
+      return;
+    }
+    const id = window.requestAnimationFrame(() => fitInitialForStyle());
     return () => window.cancelAnimationFrame(id);
-  }, [fitCurrentLayout]);
+  }, [fitInitialForStyle]);
+
+  const focusNodeInternal = useCallback(
+    (nodeId: string) => {
+      const pos = layoutRef.current.nodeLookup[nodeId];
+      if (!pos) return;
+      const targetScale = Math.max(scaleRef.current, 0.82);
+      const drawerOpenOffset =
+        typeof window !== 'undefined' && window.innerWidth >= 640 ? 220 / targetScale : 0;
+      focusPoint(pos.cx + drawerOpenOffset, pos.cy, targetScale);
+    },
+    [focusPoint]
+  );
 
   const focusPhaseInternal = useCallback(
     (phaseId: PhaseId) => {
-      const col = layout.columns.find((c) => c.phase.id === phaseId);
+      const col = layoutRef.current.columns.find((c) => c.phase.id === phaseId);
       if (!col) return;
       if (treeStyle === 'radial' && col.hubX !== undefined && col.hubY !== undefined) {
         focusPoint(col.hubX, col.hubY, focusedSector === phaseId ? 0.68 : 0.72);
@@ -206,41 +295,103 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       }
       fitBox(col.x - 16, col.y - 12, Math.max(col.width + 80, 420), Math.min(col.height + 60, 980), 40);
     },
-    [layout.columns, treeStyle, focusPoint, fitBox, focusedSector]
+    [treeStyle, focusPoint, fitBox, focusedSector]
   );
 
-  // When focusing a radial sector, zoom straight to that magnified hub arc
+  // Consume cross-view / initial deep-link camera requests cleanly after GraphCanvas mounts & expands phase
+  useEffect(() => {
+    if (!pendingAction) return;
+    if (pendingAction.type === 'fitAll') {
+      const id = window.requestAnimationFrame(() => {
+        fitAllInternal();
+        onConsumePendingAction(pendingAction.seq);
+      });
+      return () => window.cancelAnimationFrame(id);
+    }
+    if (pendingAction.type === 'phase' && pendingAction.id) {
+      const phaseId = pendingAction.id as PhaseId;
+      if (collapsedPhases.includes(phaseId)) return;
+      const id = window.requestAnimationFrame(() => {
+        focusPhaseInternal(phaseId);
+        onConsumePendingAction(pendingAction.seq);
+      });
+      return () => window.cancelAnimationFrame(id);
+    }
+    if (pendingAction.type === 'node' && pendingAction.id) {
+      const targetNode = NODE_MAP[pendingAction.id];
+      if (!targetNode) {
+        onConsumePendingAction(pendingAction.seq);
+        return;
+      }
+      if (!layout.nodeLookup[pendingAction.id]) return;
+      const id = window.requestAnimationFrame(() => {
+        focusNodeInternal(pendingAction.id!);
+        onConsumePendingAction(pendingAction.seq);
+      });
+      return () => window.cancelAnimationFrame(id);
+    }
+  }, [
+    pendingAction,
+    collapsedPhases,
+    layout.nodeLookup,
+    fitAllInternal,
+    focusPhaseInternal,
+    focusNodeInternal,
+    onConsumePendingAction,
+  ]);
+
+  // Zoom directly to the focused radial sector only when focusedSector/treeStyle changes
   useEffect(() => {
     if (treeStyle !== 'radial' || !focusedSector) return;
-    const col = layout.columns.find((c) => c.phase.id === focusedSector);
-    if (!col || col.hubX === undefined || col.hubY === undefined) return;
     const id = window.requestAnimationFrame(() => {
-      focusPoint(col.hubX!, col.hubY!, 0.64);
+      const col = layoutRef.current.columns.find((c) => c.phase.id === focusedSector);
+      if (col && col.hubX !== undefined && col.hubY !== undefined) {
+        focusPoint(col.hubX, col.hubY, 0.56);
+      }
     });
     return () => window.cancelAnimationFrame(id);
-  }, [focusedSector, treeStyle, layout.columns, focusPoint]);
+  }, [focusedSector, treeStyle, focusPoint]);
 
-  // Packet simulator camera follow + interval advance
+  // Packet simulator: expand phase if needed & follow ONLY on step/trace change (never hijack user zoom!)
+  const activeStepNodeId = activePacketStep?.nodeId ?? null;
   useEffect(() => {
-    if (!activePacket || !activePacketStep) return;
-    const pos = layout.nodeLookup[activePacketStep.nodeId];
-    if (pos) focusPoint(pos.cx, pos.cy, Math.max(0.68, Math.min(camera.scale, 0.92)));
-  }, [activePacket, activePacketStep, layout.nodeLookup, focusPoint, camera.scale]);
+    if (!packetId || !activeStepNodeId) return;
+    const meta = NODE_MAP[activeStepNodeId];
+    if (meta && collapsedPhases.includes(meta.phaseId)) {
+      onExpandPhase(meta.phaseId);
+      return;
+    }
+    const pos = layoutRef.current.nodeLookup[activeStepNodeId];
+    if (pos) {
+      focusPoint(pos.cx, pos.cy, Math.max(0.68, Math.min(scaleRef.current, 0.92)));
+    }
+  }, [packetId, activeStepNodeId, collapsedPhases, onExpandPhase, focusPoint]);
 
   useEffect(() => {
     if (!activePacket || packetPaused || prefersReducedMotion) return;
     const timer = window.setInterval(() => {
       setPacketIdx((prev) => (prev + 1) % activePacket.steps.length);
-    }, 2000);
+    }, 2200);
     return () => window.clearInterval(timer);
   }, [activePacket, packetPaused, prefersReducedMotion]);
 
-  // Cinematic A to Z journey timer + camera glide
+  // Cinematic A to Z journey: glide ONLY when journeyActive or journeyIdx changes
   useEffect(() => {
     if (!journeyActive) return;
     const targetPhase = PHASES[journeyIdx];
-    if (targetPhase) focusPhaseInternal(targetPhase.id);
-  }, [journeyActive, journeyIdx, focusPhaseInternal]);
+    if (!targetPhase) return;
+    if (collapsedPhases.includes(targetPhase.id)) {
+      onExpandPhase(targetPhase.id);
+      return;
+    }
+    const col = layoutRef.current.columns.find((c) => c.phase.id === targetPhase.id);
+    if (!col) return;
+    if (treeStyle === 'radial' && col.hubX !== undefined && col.hubY !== undefined) {
+      focusPoint(col.hubX, col.hubY, 0.62);
+    } else {
+      fitBox(col.x - 16, col.y - 12, Math.max(col.width + 80, 420), Math.min(col.height + 60, 980), 40);
+    }
+  }, [journeyActive, journeyIdx, collapsedPhases, onExpandPhase, treeStyle, focusPoint, fitBox]);
 
   useEffect(() => {
     if (!journeyActive || journeyPaused || prefersReducedMotion) return;
@@ -260,21 +411,25 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     ref,
     () => ({
       focusPhase: focusPhaseInternal,
-      focusNode(nodeId: string) {
-        const pos = layout.nodeLookup[nodeId];
-        if (!pos) return;
-        focusPoint(pos.cx, pos.cy, Math.max(camera.scale, 0.85));
-      },
-      fitAll() {
-        const { width, height } = layoutSizeRef.current;
-        if (treeStyle === 'radial') {
-          fitBox(380, 380, width - 760, height - 760, 24);
-        } else {
-          fitBox(0, 0, width, height, 28);
+      focusNode: focusNodeInternal,
+      fitAll: fitAllInternal,
+      dismissTransient() {
+        if (packetId) {
+          setPacketId(null);
+          return true;
         }
+        if (journeyActive) {
+          setJourneyActive(false);
+          return true;
+        }
+        if (focusedSector) {
+          setFocusedSector(null);
+          return true;
+        }
+        return false;
       },
     }),
-    [focusPhaseInternal, layout.nodeLookup, focusPoint, fitBox, camera.scale, treeStyle]
+    [focusPhaseInternal, focusNodeInternal, fitAllInternal, packetId, journeyActive, focusedSector]
   );
 
   const bgClass =
@@ -291,11 +446,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const miniOffX = (miniW - layout.width * miniScale) / 2;
   const miniOffY = (miniH - layout.height * miniScale) / 2;
 
-  const vp = viewportRef.current;
-  const vpW = vp ? vp.clientWidth : 1280;
-  const vpH = vp ? vp.clientHeight : 800;
+  const vpW = vpSize.w;
+  const vpH = vpSize.h;
 
-  // Canvas Virtualization: viewport frustum culling with generous buffer so panning has zero pop-in
+  // Canvas Virtualization: viewport frustum culling using live ResizeObserver dimensions
   const visibleNodes = useMemo(() => {
     const pad = 340;
     const minX = -camera.x / camera.scale - pad;
@@ -313,16 +467,33 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     });
   }, [layout.nodes, camera.x, camera.y, camera.scale, vpW, vpH, selectedNodeId, activePacketStep]);
 
-  const viewRectX = miniOffX + (-camera.x / camera.scale) * miniScale;
-  const viewRectY = miniOffY + (-camera.y / camera.scale) * miniScale;
-  const viewRectW = (vpW / camera.scale) * miniScale;
-  const viewRectH = (vpH / camera.scale) * miniScale;
+  const rawRectX = miniOffX + (-camera.x / camera.scale) * miniScale;
+  const rawRectY = miniOffY + (-camera.y / camera.scale) * miniScale;
+  const rawRectW = (vpW / camera.scale) * miniScale;
+  const rawRectH = (vpH / camera.scale) * miniScale;
+  const clipX0 = Math.max(0, rawRectX);
+  const clipY0 = Math.max(0, rawRectY);
+  const clipX1 = Math.min(miniW, rawRectX + rawRectW);
+  const clipY1 = Math.min(miniH, rawRectY + rawRectH);
+  const miniRectX = Math.min(miniW - 8, clipX0);
+  const miniRectY = Math.min(miniH - 8, clipY0);
+  const miniRectW = Math.max(8, clipX1 - clipX0);
+  const miniRectH = Math.max(8, clipY1 - clipY0);
 
   const panFromMiniPointer = (e: React.PointerEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const wx = (e.clientX - rect.left - miniOffX) / miniScale;
     const wy = (e.clientY - rect.top - miniOffY) / miniScale;
     focusPoint(wx, wy, camera.scale);
+  };
+
+  const endMiniDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    miniDraggingRef.current = false;
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      // ignore
+    }
   };
 
   const startPacket = (id: PacketTraceId) => {
@@ -349,11 +520,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const jumpPreset = (preset: 'all' | 'start' | 'git' | 'cicd' | 'prod' | 'loop' | 'ai') => {
     if (preset === 'all') {
-      if (treeStyle === 'radial') {
-        fitBox(380, 380, layout.width - 760, layout.height - 760, 24);
-      } else {
-        fitBox(0, 0, layout.width, layout.height, 28);
-      }
+      fitAllInternal();
       return;
     }
     const targets: Record<Exclude<typeof preset, 'all'>, PhaseId[]> = {
@@ -379,7 +546,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     fitBox(minX - 24, minY - 24, Math.max(maxX - minX + 48, 420), Math.min(maxY - minY + 48, 1080), 28);
   };
 
-  // Packet trail segment path connecting consecutive step centers
   const packetTrailPath = useMemo(() => {
     if (!activePacket) return '';
     const coords = activePacket.steps
@@ -405,12 +571,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         if (selectedNodeId) onClearSelection();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') {
-          if (packetId) setPacketId(null);
-          else if (journeyActive) setJourneyActive(false);
-          else if (focusedSector) setFocusedSector(null);
-          else if (selectedNodeId) onClearSelection();
-        }
+        if (e.key === 'Delete' && selectedNodeId) onClearSelection();
       }}
       aria-label="Interactive A to Z production tree canvas"
       className={`relative h-full w-full overflow-hidden select-none ${bgClass} ${
@@ -421,7 +582,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       <div
         data-no-pan="true"
         className={`pointer-events-auto absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 transition-all ${
-          selectedNodeId ? 'max-w-[calc(100%-464px)]' : 'right-3 xl:right-48'
+          selectedNodeId ? 'right-3 sm:right-auto sm:max-w-[calc(100%-464px)]' : 'right-3 xl:right-48'
         }`}
       >
         <div
@@ -442,10 +603,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               <button
                 key={id}
                 type="button"
-                onClick={() => {
-                  onSetTreeStyle(id);
-                  if (id !== 'radial') setFocusedSector(null);
-                }}
+                onClick={() => onSetTreeStyle(id)}
                 aria-pressed={active}
                 className={`relative flex items-center gap-1 rounded-[4px] px-2 py-1 text-[10.5px] font-medium transition-colors ${
                   active ? 'text-[var(--cta-text)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -466,7 +624,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           })}
         </div>
 
-        {/* Orthogonal 90-degree vs Bezier edge style toggle */}
         <button
           type="button"
           onClick={onToggleEdgeStyle}
@@ -486,7 +643,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           <span>{edgeStyle === 'orthogonal' ? '90°' : 'Curve'}</span>
         </button>
 
-        {/* Hop Distance control inside Focus / Selected mode */}
         {(focusMode || selectedNodeId) && (
           <div
             role="group"
@@ -512,7 +668,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           </div>
         )}
 
-        {/* Click-to-Trace Packet Simulator triggers */}
         <div
           role="group"
           aria-label="Packet trace simulator"
@@ -548,7 +703,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           })}
         </div>
 
-        {/* Auto-Play Cinematic A to Z Flow */}
         <button
           type="button"
           onClick={toggleJourney}
@@ -563,7 +717,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           <span>{journeyActive ? 'Stop' : 'Journey'}</span>
         </button>
 
-        {/* Print-Ready A0 Vector Poster SVG Export */}
         <button
           type="button"
           onClick={() => downloadPosterSvg(layout, theme)}
@@ -574,7 +727,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           <span>{t.exportPoster}</span>
         </button>
 
-        {/* Radial Sector Clear chip */}
         {treeStyle === 'radial' && focusedSector && (
           <button
             type="button"
@@ -586,7 +738,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           </button>
         )}
 
-        {/* Quick Camera Presets */}
         <div className="hidden flex-wrap items-center gap-1 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] p-1 backdrop-blur-sm 2xl:flex">
           {(
             [
@@ -626,7 +777,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         }}
         className="relative"
       >
-        {/* Pyramid Tier Backdrop Labels */}
         {treeStyle === 'pyramid' &&
           layout.tierBands?.map((band) => (
             <div
@@ -641,7 +791,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             </div>
           ))}
 
-        {/* Phase Containers */}
         {layout.columns.map((col, colIdx) => {
           const { phase, collapsed } = col;
 
@@ -673,8 +822,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 <button
                   type="button"
                   onClick={() => onToggleCollapsePhase(phase.id)}
-                  onDoubleClick={() => setFocusedSector((cur) => (cur === phase.id ? null : phase.id))}
-                  title="Click to collapse/expand phase. Double-click or use target button to focus sector."
+                  title="Collapse or expand this phase"
                   className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
                 >
                   <span
@@ -799,14 +947,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           );
         })}
 
-        {/* Radial Center Core Hub */}
         {treeStyle === 'radial' && layout.centerX !== undefined && layout.centerY !== undefined && (
           <motion.button
             type="button"
             data-no-pan="true"
             onClick={() => {
               setFocusedSector(null);
-              jumpPreset('all');
+              fitAllInternal();
             }}
             initial={{ scale: 0.85, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
@@ -840,7 +987,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           </motion.button>
         )}
 
-        {/* SVG Connectors, Radial Branches & Live Packet Trail */}
         <svg
           width={layout.width}
           height={layout.height}
@@ -873,10 +1019,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             </marker>
           </defs>
 
-          {/* Radial guide rings + spokes + hub-to-node fan branches */}
           {treeStyle === 'radial' && layout.centerX !== undefined && layout.centerY !== undefined && (
             <g>
-              {[560, 960, 1092, 1224].map((radius, rIdx) => (
+              {(layout.guideRadii ?? [620, 1020]).map((radius, rIdx) => (
                 <circle
                   key={radius}
                   cx={layout.centerX}
@@ -1045,7 +1190,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             );
           })}
 
-          {/* Active Packet Trace Glowing Path */}
           {activePacket && packetTrailPath && (
             <path
               d={packetTrailPath}
@@ -1060,7 +1204,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           )}
         </svg>
 
-        {/* Animated Moving Packet Marker */}
         {activePacket && activePacketPos && (
           <motion.div
             initial={false}
@@ -1069,7 +1212,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             aria-hidden="true"
             style={{
               backgroundColor: activePacket.accent,
-              boxShadow: `0 0 0 6px rgba(255,255,255,0.22), 0 0 24px ${activePacket.accent}`,
+              boxShadow: `0 0 0 6px var(--halo-ring), 0 0 24px ${activePacket.accent}`,
             }}
             className="semantic-dot pointer-events-none absolute top-0 left-0 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-void)] font-mono text-[10px] font-bold text-[#000000]"
           >
@@ -1077,7 +1220,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           </motion.div>
         )}
 
-        {/* Semantic Animated Graph Nodes (viewport frustum culled for scale) */}
         {visibleNodes.map((pos) => {
           const accent = PHASE_MAP[pos.node.phaseId].accent;
           const isSelected = selectedNodeId === pos.node.id || activePacketStep?.nodeId === pos.node.id;
@@ -1113,7 +1255,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         })}
       </div>
 
-      {/* Floating Bottom-Center Packet Trace Caption Pill */}
+      {/* Floating Packet / Journey Caption Pill (stays clear of minimap and InspectorDrawer) */}
       <AnimatePresence>
         {activePacket && activePacketStep && (
           <motion.div
@@ -1123,7 +1265,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 20, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-            className="pointer-events-auto absolute bottom-14 left-1/2 z-30 flex w-[min(560px,calc(100%-24px))] -translate-x-1/2 items-center gap-3 rounded-xl border border-[var(--border-grid)] bg-[var(--hud-bg)] p-2.5 shadow-2xl backdrop-blur-md sm:bottom-3"
+            className={`pointer-events-auto absolute bottom-14 left-3 z-30 flex max-w-[520px] items-center gap-3 rounded-xl border border-[var(--border-grid)] bg-[var(--hud-bg)] p-2.5 shadow-2xl backdrop-blur-md sm:bottom-3 ${
+              selectedNodeId ? 'right-3 sm:right-[456px]' : 'right-3 sm:right-[230px]'
+            }`}
           >
             <span
               className="semantic-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold text-[#000000]"
@@ -1181,7 +1325,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           </motion.div>
         )}
 
-        {/* Cinematic Journey Caption Bar */}
         {activeJourneyPhase && (
           <motion.div
             key="journey-hud"
@@ -1190,7 +1333,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             animate={{ y: 0, opacity: 1 }}
             exit={{ y: 20, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-            className="pointer-events-auto absolute bottom-14 left-1/2 z-30 flex w-[min(560px,calc(100%-24px))] -translate-x-1/2 items-center gap-3 rounded-xl border border-[var(--border-grid)] bg-[var(--hud-bg)] p-2.5 shadow-2xl backdrop-blur-md sm:bottom-3"
+            className={`pointer-events-auto absolute bottom-14 left-3 z-30 flex max-w-[520px] items-center gap-3 rounded-xl border border-[var(--border-grid)] bg-[var(--hud-bg)] p-2.5 shadow-2xl backdrop-blur-md sm:bottom-3 ${
+              selectedNodeId ? 'right-3 sm:right-[456px]' : 'right-3 sm:right-[230px]'
+            }`}
           >
             <span
               className="semantic-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-md font-mono text-[11px] font-bold text-[#000000]"
@@ -1244,11 +1389,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         )}
       </AnimatePresence>
 
-      {/* Bottom Left: Legend (hidden when caption bar sits centered on small viewports) */}
+      {/* Bottom Left: Legend (lg+ prevents overlap with minimap on narrow tablets) */}
       {!activePacket && !activeJourneyPhase && (
         <div
           data-no-pan="true"
-          className="pointer-events-auto absolute bottom-3 left-3 z-20 hidden flex-wrap items-center gap-3 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] px-3 py-1.5 text-[10.5px] text-[var(--text-secondary)] backdrop-blur-sm sm:flex"
+          className="pointer-events-auto absolute bottom-3 left-3 z-20 hidden max-w-[calc(100%-250px)] flex-wrap items-center gap-3 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] px-3 py-1.5 text-[10.5px] text-[var(--text-secondary)] backdrop-blur-sm lg:flex"
         >
           <span className="flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-full border border-[var(--text-primary)]" aria-hidden="true" />
@@ -1321,20 +1466,14 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 if (!miniDraggingRef.current) return;
                 panFromMiniPointer(e);
               }}
-              onPointerUp={(e) => {
-                miniDraggingRef.current = false;
-                try {
-                  e.currentTarget.releasePointerCapture(e.pointerId);
-                } catch {
-                  // ignore
-                }
-              }}
+              onPointerUp={endMiniDrag}
+              onPointerCancel={endMiniDrag}
               className="relative cursor-crosshair overflow-hidden"
               style={{ width: miniW, height: miniH }}
             >
               {treeStyle === 'radial' && layout.centerX !== undefined && layout.centerY !== undefined && (
                 <>
-                  {[560, 960, 1180].map((r) => (
+                  {(layout.guideRadii ?? [620, 1200]).map((r) => (
                     <span
                       key={r}
                       aria-hidden="true"
@@ -1399,10 +1538,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 aria-hidden="true"
                 className="pointer-events-none absolute rounded-[2px] border border-[var(--text-primary)] bg-[var(--text-primary)]/12"
                 style={{
-                  left: Math.max(0, Math.min(miniW - 12, viewRectX)),
-                  top: Math.max(0, Math.min(miniH - 10, viewRectY)),
-                  width: Math.min(miniW, Math.max(12, viewRectW)),
-                  height: Math.min(miniH, Math.max(10, viewRectH)),
+                  left: miniRectX,
+                  top: miniRectY,
+                  width: miniRectW,
+                  height: miniRectH,
                 }}
               />
             </div>
@@ -1459,13 +1598,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
           <button
             type="button"
-            onClick={() => {
-              if (treeStyle === 'radial') {
-                fitBox(380, 380, layout.width - 760, layout.height - 760, 24);
-              } else {
-                fitBox(0, 0, layout.width, layout.height, 28);
-              }
-            }}
+            onClick={fitAllInternal}
             aria-label="Fit entire A to Z tree (R)"
             title="Fit All (R)"
             className="flex h-7 w-7 items-center justify-center rounded text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"

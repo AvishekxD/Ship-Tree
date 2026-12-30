@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -41,7 +41,7 @@ interface InspectorDrawerProps {
   bookmarked: boolean;
   onToggleBookmark: (id: string) => void;
   companySize: CompanySize;
-  onCopyNodeLink: (id: string) => void;
+  onCopyNodeLink: (id: string) => Promise<boolean>;
   noteText?: string;
   onSaveNote?: (id: string, text: string) => void;
   toolOverride?: string;
@@ -64,8 +64,20 @@ export function InspectorDrawer({
   toolOverride = '',
   onSaveToolOverride,
 }: InspectorDrawerProps) {
-  const [copied, setCopied] = useState(false);
-  const [copiedLink, setCopiedLink] = useState(false);
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+  const linkTimerRef = useRef<number | null>(null);
+
+  const copied = Boolean(nodeId && copiedId === nodeId);
+  const copiedLink = Boolean(nodeId && copiedLinkId === nodeId);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      if (linkTimerRef.current !== null) window.clearTimeout(linkTimerRef.current);
+    };
+  }, []);
 
   const node = nodeId ? NODE_MAP[nodeId] : null;
   const phase = node ? PHASE_MAP[node.phaseId] : null;
@@ -77,17 +89,20 @@ export function InspectorDrawer({
   const handleCopy = async (code: string) => {
     try {
       await navigator.clipboard.writeText(code);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      setCopiedId(nodeId);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopiedId(null), 1600);
     } catch {
       // Ignore clipboard failures
     }
   };
 
-  const handleShare = (id: string) => {
-    onCopyNodeLink(id);
-    setCopiedLink(true);
-    window.setTimeout(() => setCopiedLink(false), 1600);
+  const handleShare = async (id: string) => {
+    const ok = await onCopyNodeLink(id);
+    if (!ok) return;
+    setCopiedLinkId(id);
+    if (linkTimerRef.current !== null) window.clearTimeout(linkTimerRef.current);
+    linkTimerRef.current = window.setTimeout(() => setCopiedLinkId(null), 1600);
   };
 
   return (

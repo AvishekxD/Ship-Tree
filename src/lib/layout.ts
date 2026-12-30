@@ -50,6 +50,7 @@ export interface GraphLayout {
   height: number;
   centerX?: number;
   centerY?: number;
+  guideRadii?: number[];
   columns: PhaseColumnLayout[];
   nodes: PositionedNode[];
   nodeLookup: Record<string, PositionedNode>;
@@ -107,6 +108,25 @@ function roundedOrthoPath(points: Array<[number, number]>, radius = 10): string 
   return d;
 }
 
+function rectsOverlap(
+  ax: number,
+  ay: number,
+  aw: number,
+  ah: number,
+  bx: number,
+  by: number,
+  bw: number,
+  bh: number,
+  pad: number
+): boolean {
+  return (
+    ax - pad < bx + bw &&
+    ax + aw + pad > bx &&
+    ay - pad < by + bh &&
+    ay + ah + pad > by
+  );
+}
+
 export function computeGraphLayout(
   collapsedPhases: PhaseId[],
   style: TreeStyle = 'horizontal',
@@ -129,7 +149,7 @@ function computeHorizontalLayout(collapsedPhases: PhaseId[], edgeStyle: EdgeStyl
   const COL_WIDTH_WIDE = 628;
   const COL_WIDTH_COLLAPSED = 76;
   const INNER_COL_GAP = 36;
-  const ROW_GAP = 22;
+  const ROW_GAP = 24;
 
   const collapsedSet = new Set(collapsedPhases);
   const columns: PhaseColumnLayout[] = [];
@@ -210,13 +230,13 @@ function computeHorizontalLayout(collapsedPhases: PhaseId[], edgeStyle: EdgeStyl
 }
 
 function computeVerticalLayout(collapsedPhases: PhaseId[], edgeStyle: EdgeStyle): GraphLayout {
-  const PAD_X = 64;
+  const PAD_X = 72;
   const PAD_Y = 48;
   const BAND_WIDTH = 1220;
   const COLS_PER_ROW = 4;
   const INNER_PAD = 24;
   const GAP_X = 24;
-  const GAP_Y = 18;
+  const GAP_Y = 24;
   const BAND_GAP = 42;
   const HEADER_H = 56;
   const NODE_W = (BAND_WIDTH - INNER_PAD * 2 - GAP_X * (COLS_PER_ROW - 1)) / COLS_PER_ROW;
@@ -235,7 +255,7 @@ function computeVerticalLayout(collapsedPhases: PhaseId[], edgeStyle: EdgeStyle)
 
     if (!collapsed) {
       const rowCount = Math.ceil(phaseNodes.length / COLS_PER_ROW);
-      let rowTop = cursorY + HEADER_H + 18;
+      let rowTop = cursorY + HEADER_H + 20;
       for (let r = 0; r < rowCount; r++) {
         const slice = phaseNodes.slice(r * COLS_PER_ROW, (r + 1) * COLS_PER_ROW);
         const maxH = Math.max(...slice.map((n) => getNodeHeight(n.shape)), 72);
@@ -281,14 +301,14 @@ function computePyramidLayout(collapsedPhases: PhaseId[], edgeStyle: EdgeStyle):
     { label: 'Tier 5: Delivery Engine & Live Systems', phaseIds: ['cicd', 'infra', 'sre', 'growth'], perRow: 3, colW: 740 },
   ];
 
-  const MAX_WIDTH = 3160;
+  const MAX_WIDTH = 3200;
   const CENTER_X = MAX_WIDTH / 2;
   const TIER_GAP = 64;
   const PHASE_GAP = 32;
   const HEADER_H = 54;
   const INNER_PAD = 18;
-  const GAP_X = 14;
-  const GAP_Y = 14;
+  const GAP_X = 16;
+  const GAP_Y = 24;
 
   const phaseById = Object.fromEntries(PHASES.map((p) => [p.id, p])) as Record<PhaseId, ProductionPhase>;
   const collapsedSet = new Set(collapsedPhases);
@@ -305,16 +325,14 @@ function computePyramidLayout(collapsedPhases: PhaseId[], edgeStyle: EdgeStyle):
     const totalRowW =
       tier.phaseIds.length * tier.colW + (tier.phaseIds.length - 1) * PHASE_GAP;
     let phaseX = CENTER_X - totalRowW / 2;
-    let maxTierH = HEADER_H;
 
-    // Pre-calculate max height so sibling phase cards align horizontally inside each pyramid tier
     const heights = tier.phaseIds.map((pid) => {
       const phaseNodes = NODES_BY_PHASE[pid] ?? [];
       if (collapsedSet.has(pid)) return HEADER_H;
       const rows = Math.ceil(phaseNodes.length / tier.perRow);
-      return HEADER_H + 18 + rows * 84 + Math.max(0, rows - 1) * GAP_Y + 18;
+      return HEADER_H + 20 + rows * 84 + Math.max(0, rows - 1) * GAP_Y + 20;
     });
-    maxTierH = Math.max(...heights, HEADER_H);
+    const maxTierH = Math.max(...heights, HEADER_H);
 
     for (const pid of tier.phaseIds) {
       const phase = phaseById[pid];
@@ -326,7 +344,7 @@ function computePyramidLayout(collapsedPhases: PhaseId[], edgeStyle: EdgeStyle):
         x: phaseX,
         y: cursorY,
         width: tier.colW,
-        height: maxTierH,
+        height: collapsed ? HEADER_H : maxTierH,
         collapsed,
         nodeCount: phaseNodes.length,
         tierLabel: tier.label,
@@ -335,7 +353,7 @@ function computePyramidLayout(collapsedPhases: PhaseId[], edgeStyle: EdgeStyle):
       if (!collapsed) {
         const nodeW = (tier.colW - INNER_PAD * 2 - GAP_X * (tier.perRow - 1)) / tier.perRow;
         const rowCount = Math.ceil(phaseNodes.length / tier.perRow);
-        let rowTop = cursorY + HEADER_H + 16;
+        let rowTop = cursorY + HEADER_H + 20;
         for (let r = 0; r < rowCount; r++) {
           const slice = phaseNodes.slice(r * tier.perRow, (r + 1) * tier.perRow);
           slice.forEach((node, idx) => {
@@ -382,17 +400,15 @@ function computePyramidLayout(collapsedPhases: PhaseId[], edgeStyle: EdgeStyle):
   };
 }
 
+/** Collision-free radial orbital constellation centered on ShipTree Core. */
 function computeRadialLayout(
   collapsedPhases: PhaseId[],
   edgeStyle: EdgeStyle,
   focusedSector: PhaseId | null
 ): GraphLayout {
-  const TOTAL_SIZE = 3900;
+  const TOTAL_SIZE = 5200;
   const CENTER_X = TOTAL_SIZE / 2;
   const CENTER_Y = TOTAL_SIZE / 2;
-  const DEFAULT_PHASE_R = 560;
-  const DEFAULT_BASE_NODE_R = 960;
-  const DEFAULT_NODE_STEP_R = 132;
 
   const collapsedSet = new Set(collapsedPhases);
   const columns: PhaseColumnLayout[] = [];
@@ -401,28 +417,30 @@ function computeRadialLayout(
   const branches: PhaseBranch[] = [];
 
   const phaseCount = PHASES.length;
-  const focusedArc = focusedSector ? 1.18 : (Math.PI * 2) / phaseCount;
+  const focusedArc = focusedSector ? 1.24 : (Math.PI * 2) / phaseCount;
   const otherArc = focusedSector ? (Math.PI * 2 - focusedArc) / (phaseCount - 1) : focusedArc;
 
-  let runningAngle = -Math.PI / 2 - focusedArc / 2;
-  // Re-anchor so focused sector sits cleanly on the upper arc (-PI/2) or keep natural angle distribution
-  if (!focusedSector) {
-    runningAngle = -Math.PI / 2 - ((Math.PI * 2) / phaseCount) / 2;
-  }
+  // Anchor focused sector cleanly at the top arc (-PI/2) regardless of which phase index is selected
+  const focusedIdx = focusedSector ? PHASES.findIndex((p) => p.id === focusedSector) : -1;
+  let runningAngle =
+    focusedIdx >= 0
+      ? -Math.PI / 2 - focusedArc / 2 - focusedIdx * otherArc
+      : -Math.PI / 2 - ((Math.PI * 2) / phaseCount) / 2;
 
-  PHASES.forEach((phase, idx) => {
+  const phaseRadiusMain = focusedSector ? 560 : 620;
+  const ringRadiiSet = new Set<number>([phaseRadiusMain]);
+
+  PHASES.forEach((phase) => {
     const isFocused = focusedSector === phase.id;
     const hasFocus = Boolean(focusedSector);
     const sectorSpan = hasFocus ? (isFocused ? focusedArc : otherArc) : (Math.PI * 2) / phaseCount;
-    const angle = hasFocus
-      ? runningAngle + sectorSpan / 2
-      : -Math.PI / 2 + idx * sectorSpan;
-    if (hasFocus) runningAngle += sectorSpan;
+    const angle = runningAngle + sectorSpan / 2;
+    runningAngle += sectorSpan;
 
-    const phaseRadius = hasFocus ? (isFocused ? 510 : 460) : DEFAULT_PHASE_R;
-    const baseNodeR = hasFocus ? (isFocused ? 860 : 880) : DEFAULT_BASE_NODE_R;
-    const nodeStepR = hasFocus ? (isFocused ? 148 : 118) : DEFAULT_NODE_STEP_R;
-    const nodeW = isFocused ? 256 : hasFocus ? 196 : 228;
+    const phaseRadius = hasFocus ? (isFocused ? 560 : 500) : 620;
+    const baseNodeR = hasFocus ? (isFocused ? 920 : 960) : 1020;
+    const nodeW = isFocused ? 236 : hasFocus ? 186 : 210;
+    const nodePad = 14;
 
     const phaseNodes = NODES_BY_PHASE[phase.id] ?? [];
     const collapsed = collapsedSet.has(phase.id);
@@ -442,12 +460,14 @@ function computeRadialLayout(
       isCoreSpoke: true,
     });
 
+    const hubW = isFocused ? 208 : 192;
+    const hubH = 56;
     columns.push({
       phase,
-      x: hubX - (isFocused ? 104 : 96),
-      y: hubY - 28,
-      width: isFocused ? 208 : 192,
-      height: 56,
+      x: hubX - hubW / 2,
+      y: hubY - hubH / 2,
+      width: hubW,
+      height: hubH,
       collapsed,
       nodeCount: phaseNodes.length,
       hubX,
@@ -455,24 +475,46 @@ function computeRadialLayout(
     });
 
     if (!collapsed) {
-      const arcPad = sectorSpan * (isFocused ? 0.06 : 0.11);
+      const arcPad = sectorSpan * (isFocused ? 0.06 : 0.08);
       const usableArc = sectorSpan - arcPad * 2;
-      const perRing = isFocused ? 4 : phase.wideLayout ? 3 : 2;
+      const perRing = isFocused ? 4 : phase.wideLayout ? 2 : 2;
+      let maxSectorR = baseNodeR;
 
       phaseNodes.forEach((node, nIdx) => {
         const ring = Math.floor(nIdx / perRing);
         const posInRing = nIdx % perRing;
         const countInRing = Math.min(perRing, phaseNodes.length - ring * perRing);
 
-        const r = baseNodeR + ring * nodeStepR;
         const nodeAngle =
           countInRing === 1
             ? angle
             : angle - usableArc / 2 + (posInRing / (countInRing - 1)) * usableArc;
 
-        const cx = CENTER_X + Math.cos(nodeAngle) * r;
-        const cy = CENTER_Y + Math.sin(nodeAngle) * r;
-        const h = Math.min(getNodeHeight(node.shape), isFocused ? 76 : 72);
+        const h = Math.min(getNodeHeight(node.shape), isFocused ? 76 : 70);
+
+        // Collision-free outward packing inside this node's radial ray
+        let r = baseNodeR + ring * 116;
+        if (ring === 0 && nIdx === 0) ringRadiiSet.add(r);
+        let cx = CENTER_X + Math.cos(nodeAngle) * r;
+        let cy = CENTER_Y + Math.sin(nodeAngle) * r;
+        let guard = 0;
+        while (guard < 60) {
+          const x0 = cx - nodeW / 2;
+          const y0 = cy - h / 2;
+          let collides = false;
+          for (const existing of nodes) {
+            if (rectsOverlap(x0, y0, nodeW, h, existing.x, existing.y, existing.width, existing.height, nodePad)) {
+              collides = true;
+              break;
+            }
+          }
+          if (!collides) break;
+          r += 34;
+          cx = CENTER_X + Math.cos(nodeAngle) * r;
+          cy = CENTER_Y + Math.sin(nodeAngle) * r;
+          guard += 1;
+        }
+        if (r > maxSectorR) maxSectorR = r;
 
         const pos: PositionedNode = {
           node,
@@ -497,8 +539,16 @@ function computeRadialLayout(
           d: `M ${hubX} ${hubY} Q ${bcx} ${bcy}, ${cx} ${cy}`,
         });
       });
+
+      ringRadiiSet.add(Math.round(maxSectorR / 100) * 100);
     }
   });
+
+  const sortedRadii = Array.from(ringRadiiSet).sort((a, b) => a - b);
+  const guideRadii = [
+    phaseRadiusMain,
+    ...sortedRadii.filter((r) => r > phaseRadiusMain + 200).filter((_, i, arr) => i === 0 || i === arr.length - 1 || i === Math.floor(arr.length / 2)),
+  ];
 
   const edges = routeEdges(nodeLookup, 'radial', edgeStyle, TOTAL_SIZE, CENTER_X);
 
@@ -508,6 +558,7 @@ function computeRadialLayout(
     height: TOTAL_SIZE,
     centerX: CENTER_X,
     centerY: CENTER_Y,
+    guideRadii,
     columns,
     nodes,
     nodeLookup,
@@ -552,7 +603,7 @@ function routeEdges(
       const isLongFeedback = edge.type === 'feedback' && !samePhase;
 
       if (ortho && !samePhase) {
-        const arcR = isLongFeedback ? Math.max(r1, r2) + 190 : Math.max(720, Math.min(r1, r2) - 55);
+        const arcR = isLongFeedback ? Math.max(r1, r2) + 180 : Math.max(760, Math.min(r1, r2) - 55);
         const p1x = CENTER + Math.cos(a1) * arcR;
         const p1y = CENTER + Math.sin(a1) * arcR;
         const p2x = CENTER + Math.cos(a2) * arcR;
@@ -577,7 +628,7 @@ function routeEdges(
         ? (r1 + r2) / 2
         : isLongFeedback
           ? Math.max(r1, r2) + 210
-          : Math.max(760, Math.min(r1, r2) - 80);
+          : Math.max(780, Math.min(r1, r2) - 80);
 
       const qx = CENTER + Math.cos(midA) * bowRadius;
       const qy = CENTER + Math.sin(midA) * bowRadius;
@@ -600,17 +651,51 @@ function routeEdges(
       const sameRow = Math.abs(src.cy - dst.cy) < 24;
       const isFeedback = edge.type === 'feedback' && Math.abs(dst.cy - src.cy) > 500;
       if (isFeedback) {
-        const railX = style === 'pyramid' ? 44 + (feedbackIdx % 3) * 18 : 28 + (feedbackIdx % 2) * 14;
+        const railX = style === 'pyramid' ? 28 + (feedbackIdx % 3) * 18 : 24 + (feedbackIdx % 2) * 14;
         feedbackIdx += 1;
-        const d = ortho
-          ? roundedOrthoPath([[src.x, src.cy], [railX, src.cy], [railX, dst.cy], [dst.x, dst.cy]])
-          : `M ${src.x} ${src.cy} C ${railX} ${src.cy}, ${railX} ${dst.cy}, ${dst.x} ${dst.cy}`;
-        edges.push({ id: edge.id, from: edge.from, to: edge.to, type: edge.type, label: edge.label, d, labelX: railX + 36, labelY: (src.cy + dst.cy) / 2, isFeedbackLoop: true });
+        // Route cleanly along the bottom of src row -> outer left rail -> target top/left so cards are never bisected
+        const exitY = src.y + src.height + 14;
+        const enterY = dst.y - 12;
+        const d = roundedOrthoPath(
+          [[src.cx, src.y + src.height], [src.cx, exitY], [railX, exitY], [railX, enterY], [dst.cx, enterY], [dst.cx, dst.y]],
+          ortho ? 8 : 18
+        );
+        edges.push({
+          id: edge.id,
+          from: edge.from,
+          to: edge.to,
+          type: edge.type,
+          label: edge.label,
+          d,
+          labelX: railX + 44,
+          labelY: (exitY + enterY) / 2,
+          isFeedbackLoop: true,
+        });
       } else if (sameRow) {
-        const sx = dst.cx > src.cx ? src.x + src.width : src.x;
-        const dx = dst.cx > src.cx ? dst.x : dst.x + dst.width;
-        const d = `M ${sx} ${src.cy} L ${dx} ${dst.cy}`;
-        edges.push({ id: edge.id, from: edge.from, to: edge.to, type: edge.type, label: edge.label, d, labelX: (sx + dx) / 2, labelY: src.cy - 10, isFeedbackLoop: false });
+        const horizGap = Math.abs(dst.cx - src.cx);
+        if (horizGap > src.width + 90) {
+          // Arc over intermediate cards in the same row
+          const liftY = Math.min(src.y, dst.y) - 18;
+          const d = ortho
+            ? roundedOrthoPath([[src.cx, src.y], [src.cx, liftY], [dst.cx, liftY], [dst.cx, dst.y]])
+            : `M ${src.cx} ${src.y} Q ${(src.cx + dst.cx) / 2} ${liftY - 10}, ${dst.cx} ${dst.y}`;
+          edges.push({
+            id: edge.id,
+            from: edge.from,
+            to: edge.to,
+            type: edge.type,
+            label: edge.label,
+            d,
+            labelX: (src.cx + dst.cx) / 2,
+            labelY: liftY - 6,
+            isFeedbackLoop: false,
+          });
+        } else {
+          const sx = dst.cx > src.cx ? src.x + src.width : src.x;
+          const dx = dst.cx > src.cx ? dst.x : dst.x + dst.width;
+          const d = `M ${sx} ${src.cy} L ${dx} ${dst.cy}`;
+          edges.push({ id: edge.id, from: edge.from, to: edge.to, type: edge.type, label: edge.label, d, labelX: (sx + dx) / 2, labelY: src.cy - 10, isFeedbackLoop: false });
+        }
       } else {
         const goingDown = dst.cy > src.cy;
         const sx = src.cx;
@@ -638,9 +723,10 @@ function routeEdges(
       const sy = src.y + src.height;
       const dx = dst.cx;
       const dy = dst.y + dst.height;
+      const dir = dx < sx ? -1 : 1;
       const d = ortho
         ? roundedOrthoPath([[sx, sy], [sx, railY], [dx, railY], [dx, dy]])
-        : `M ${sx} ${sy} C ${sx} ${railY}, ${sx - 60} ${railY}, ${(sx + dx) / 2} ${railY} C ${dx + 60} ${railY}, ${dx} ${railY}, ${dx} ${dy}`;
+        : `M ${sx} ${sy} C ${sx} ${railY}, ${sx + 60 * dir} ${railY}, ${(sx + dx) / 2} ${railY} C ${dx - 60 * dir} ${railY}, ${dx} ${railY}, ${dx} ${dy}`;
       edges.push({ id: edge.id, from: edge.from, to: edge.to, type: edge.type, label: edge.label, d, labelX: (sx + dx) / 2, labelY: railY - 8, isFeedbackLoop: true });
       continue;
     }
@@ -665,7 +751,8 @@ function routeEdges(
       const sy = src.cy + 10;
       const dx = dst.x + dst.width;
       const dy = dst.cy + 10;
-      const midY = Math.min(sy, dy) - 36;
+      // Lift cleanly above BOTH node top edges so backward feedback never passes through card body
+      const midY = Math.min(src.y, dst.y) - 36;
       const d = ortho
         ? roundedOrthoPath([[sx, sy], [sx - 24, sy], [sx - 24, midY], [dx + 24, midY], [dx + 24, dy], [dx, dy]])
         : `M ${sx} ${sy} C ${sx - 50} ${midY}, ${dx + 50} ${midY}, ${dx} ${dy}`;

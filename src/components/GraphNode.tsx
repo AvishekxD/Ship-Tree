@@ -21,12 +21,12 @@ interface GraphNodeProps {
 }
 
 const BLAST_STYLE: Record<BlastRadius, string> = {
-  Outage: 'border-red-500/45 bg-[var(--bg-void)] text-red-400',
-  'Data Breach': 'border-amber-500/50 bg-[var(--bg-void)] text-amber-400',
-  'Double Charge': 'border-orange-500/50 bg-[var(--bg-void)] text-orange-400',
-  'Cloud Waste': 'border-sky-500/45 bg-[var(--bg-void)] text-sky-400',
+  Outage: 'border-[var(--blast-red)]/55 bg-[var(--bg-void)] text-[var(--blast-red)]',
+  'Data Breach': 'border-[var(--blast-amber)]/55 bg-[var(--bg-void)] text-[var(--blast-amber)]',
+  'Double Charge': 'border-[var(--blast-orange)]/55 bg-[var(--bg-void)] text-[var(--blast-orange)]',
+  'Cloud Waste': 'border-[var(--blast-sky)]/55 bg-[var(--bg-void)] text-[var(--blast-sky)]',
   'Bad UX': 'border-[var(--border-strong)] bg-[var(--bg-void)] text-[var(--text-body)]',
-  Burnout: 'border-pink-500/45 bg-[var(--bg-void)] text-pink-400',
+  Burnout: 'border-[var(--blast-pink)]/55 bg-[var(--bg-void)] text-[var(--blast-pink)]',
   'Slow Shipping': 'border-[var(--border-grid)] bg-[var(--bg-void)] text-[var(--text-secondary)]',
 };
 

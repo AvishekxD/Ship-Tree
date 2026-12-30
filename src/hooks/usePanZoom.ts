@@ -16,7 +16,7 @@ function clampScale(s: number): number {
 export function usePanZoom(initial: CameraState = { x: 24, y: 12, scale: 0.8 }) {
   const [camera, setCamera] = useState<CameraState>(initial);
   const [isDragging, setIsDragging] = useState(false);
-  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; moved: boolean } | null>(null);
+  const dragRef = useRef<{ pointerId: number; startX: number; startY: number; origX: number; origY: number; moved: boolean } | null>(null);
   const lastDragMovedRef = useRef(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
 
@@ -60,11 +60,13 @@ export function usePanZoom(initial: CameraState = { x: 24, y: 12, scale: 0.8 }) 
   }, []);
 
   const onPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current) return;
     if (e.button !== 0 && e.button !== 1) return;
     const target = e.target as HTMLElement;
     if (target.closest('button, a, input, select, [data-no-pan="true"]')) return;
     lastDragMovedRef.current = false;
     dragRef.current = {
+      pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       origX: camera.x,
@@ -77,7 +79,7 @@ export function usePanZoom(initial: CameraState = { x: 24, y: 12, scale: 0.8 }) 
 
   const onPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
-    if (!drag) return;
+    if (!drag || e.pointerId !== drag.pointerId) return;
     const dx = e.clientX - drag.startX;
     const dy = e.clientY - drag.startY;
     if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
@@ -92,8 +94,9 @@ export function usePanZoom(initial: CameraState = { x: 24, y: 12, scale: 0.8 }) 
   }, []);
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragRef.current) return;
-    lastDragMovedRef.current = dragRef.current.moved;
+    const drag = dragRef.current;
+    if (!drag || e.pointerId !== drag.pointerId) return;
+    lastDragMovedRef.current = drag.moved;
     dragRef.current = null;
     setIsDragging(false);
     try {

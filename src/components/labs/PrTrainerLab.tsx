@@ -91,7 +91,7 @@ const BUGS: Record<string, PlantedBug> = {
     category: 'xss',
     title: 'Unsanitized HTML (XSS risk)',
     explanation: 'Injecting raw user HTML allows attackers to execute JavaScript in other users browsers and hijack sessions.',
-    fix: 'return <p>{noteText}</p>; // or sanitize strictly with DOMPurify',
+    fix: 'return <p>{noteHtml}</p>; // render as plain text, or sanitize strictly with DOMPurify',
   },
 };
 
@@ -162,6 +162,7 @@ export function PrTrainerLab() {
         </div>
 
         <div className="geist-scroll overflow-x-auto py-2 font-mono text-[11.5px] leading-relaxed">
+          <div className="min-w-max">
           {DIFF_LINES.map((line) => {
             const isFound = line.bugId ? foundIds.includes(line.bugId) : false;
             const isSelected = selectedLine === line.num;
@@ -175,7 +176,7 @@ export function PrTrainerLab() {
                   setSelectedLine(line.num);
                   setFeedback(null);
                 }}
-                className={`flex w-full items-center px-3 py-0.5 text-left transition-colors ${
+                className={`flex min-w-full items-center px-3 py-0.5 text-left transition-colors ${
                   isSelected
                     ? 'bg-[var(--bg-elevated)] ring-1 ring-inset ring-[var(--text-primary)]'
                     : isFound
@@ -196,13 +197,14 @@ export function PrTrainerLab() {
                   <CheckCircle2 className="ml-2 h-3.5 w-3.5 shrink-0 text-[var(--status-ok-text)] semantic-dot" aria-label="Caught" />
                 )}
                 {isHint && (
-                  <span className="ml-2 shrink-0 rounded bg-[var(--status-err-border)] px-1 text-[9px] text-white">
+                  <span className="ml-2 shrink-0 rounded border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-1 text-[9px] font-semibold text-[var(--status-err-text)] semantic-dot">
                     SUSPECT
                   </span>
                 )}
               </button>
             );
           })}
+          </div>
         </div>
       </div>
 
@@ -233,6 +235,7 @@ export function PrTrainerLab() {
 
           {feedback && (
             <motion.div
+              aria-live="polite"
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               className={`mt-3 rounded-md border px-3 py-2 text-[12px] ${
@@ -250,7 +253,7 @@ export function PrTrainerLab() {
         <div className="space-y-2.5">
           {foundIds.length === 0 ? (
             <div className="rounded-lg border border-dashed border-[var(--border-grid)] bg-[var(--bg-panel)] p-5 text-center text-[12px] text-[var(--text-muted)]">
-              No bugs caught yet. Start inspecting line 3, 6, 11, 15, or 20!
+              No bugs caught yet. Click any suspicious added line (+) in the diff, or toggle Hints if stuck.
             </div>
           ) : (
             foundIds.map((id) => {

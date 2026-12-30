@@ -1,7 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { ViewId } from '../types/production';
 
 interface ShortcutHandlers {
+  modalOpen: boolean;
+  activeView: ViewId;
   onOpenCommand: () => void;
   onEscape: () => void;
   onToggleFocus: () => void;
@@ -27,8 +29,14 @@ const VIEW_KEYS: Record<string, ViewId> = {
 };
 
 export function useKeyboardShortcuts(handlers: ShortcutHandlers) {
+  const ref = useRef(handlers);
+  useEffect(() => {
+    ref.current = handlers;
+  });
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      const h = ref.current;
       const target = e.target as HTMLElement | null;
       const inInput =
         target &&
@@ -37,58 +45,54 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers) {
           target.tagName === 'SELECT' ||
           target.isContentEditable);
 
+      if (e.key === 'Escape') {
+        h.onEscape();
+        return;
+      }
+
+      if (h.modalOpen) return;
+
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
-        handlers.onOpenCommand();
+        h.onOpenCommand();
         return;
       }
 
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f' && e.shiftKey) {
         e.preventDefault();
-        handlers.onToggleFocus();
+        h.onToggleFocus();
         return;
       }
 
-      if (e.key === 'Escape') {
-        handlers.onEscape();
-        return;
-      }
-
-      if (inInput || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (inInput || e.metaKey || e.ctrlKey || e.altKey || e.shiftKey) return;
 
       if (e.key === '/') {
         e.preventDefault();
-        handlers.onOpenCommand();
+        h.onOpenCommand();
         return;
       }
 
       const lower = e.key.toLowerCase();
       if (lower in VIEW_KEYS) {
-        handlers.onSwitchView(VIEW_KEYS[lower]);
+        h.onSwitchView(VIEW_KEYS[lower]);
       } else if (lower === 'f') {
-        handlers.onToggleFocus();
-      } else if (lower === 'r') {
-        handlers.onResetCamera();
+        h.onToggleFocus();
       } else if (lower === 'm') {
-        handlers.onToggleFresher();
-      } else if (lower === 'j') {
-        handlers.onNextNode();
-      } else if (lower === 'k') {
-        handlers.onPrevNode();
-      } else if (lower === 'l') {
-        handlers.onNextPhase();
-      } else if (lower === 'h') {
-        handlers.onPrevPhase();
+        h.onToggleFresher();
       } else if (lower === 't') {
-        handlers.onToggleTheme();
-      } else if (lower === 'e') {
-        handlers.onExpandAll();
-      } else if (lower === 'c') {
-        handlers.onCollapseAll();
+        h.onToggleTheme();
+      } else if (h.activeView === 'graph') {
+        if (lower === 'r') h.onResetCamera();
+        else if (lower === 'j') h.onNextNode();
+        else if (lower === 'k') h.onPrevNode();
+        else if (lower === 'l') h.onNextPhase();
+        else if (lower === 'h') h.onPrevPhase();
+        else if (lower === 'e') h.onExpandAll();
+        else if (lower === 'c') h.onCollapseAll();
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handlers]);
+  }, []);
 }

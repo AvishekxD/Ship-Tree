@@ -26,10 +26,10 @@ const STRATEGIES: StrategySpec[] = [
     pros: ['Zero painful month-end merge conflicts', 'Fastest feedback & CI verification', 'Pairs naturally with feature flags & canary rollouts'],
     cons: ['Requires solid automated tests & CI safety net', 'Needs discipline to slice large features safely'],
     branches: [
-      { name: 'main', y: 70, color: '#22c55e', path: 'M 90 70 L 620 70', commits: [[130, 70], [230, 70], [340, 70], [450, 70], [560, 70]] },
+      { name: 'main', y: 70, color: 'var(--branch-green)', path: 'M 90 70 L 620 70', commits: [[130, 70], [230, 70], [340, 70], [450, 70], [560, 70]] },
       { name: 'feat/a', y: 120, color: '#3b82f6', path: 'M 130 70 C 155 70, 155 120, 180 120 L 200 120 C 215 120, 215 70, 230 70', commits: [[188, 120]] },
-      { name: 'feat/b', y: 165, color: '#f97316', path: 'M 280 70 C 300 70, 300 165, 325 165 L 405 165 C 425 165, 425 70, 450 70', commits: [[340, 165], [395, 165]] },
-      { name: 'flag-off', y: 120, color: '#a855f7', path: 'M 450 70 C 470 70, 470 120, 495 120 L 520 120 C 540 120, 540 70, 560 70', commits: [[508, 120]] },
+      { name: 'feat/b', y: 165, color: 'var(--branch-orange)', path: 'M 280 70 C 300 70, 300 165, 325 165 L 405 165 C 425 165, 425 70, 450 70', commits: [[340, 165], [395, 165]] },
+      { name: 'flag-off', y: 120, color: 'var(--branch-purple)', path: 'M 450 70 C 470 70, 470 120, 495 120 L 520 120 C 540 120, 540 70, 560 70', commits: [[508, 120]] },
     ],
   },
   {
@@ -41,9 +41,9 @@ const STRATEGIES: StrategySpec[] = [
     pros: ['Super intuitive for freshers on Day 1', 'Every change gets PR preview & CODEOWNERS review', 'Minimal branch bookkeeping'],
     cons: ['Gets tricky if supporting 3 pinned software versions at once', 'Without flags, big features wait on long PRs'],
     branches: [
-      { name: 'main', y: 70, color: '#22c55e', path: 'M 90 70 L 620 70', commits: [[120, 70], [320, 70], [540, 70]] },
-      { name: 'pr/ui', y: 130, color: '#ec4899', path: 'M 120 70 C 145 70, 150 130, 180 130 L 270 130 C 295 130, 300 70, 320 70', commits: [[190, 130], [230, 130], [270, 130]] },
-      { name: 'pr/api', y: 180, color: '#eab308', path: 'M 250 70 C 275 70, 290 180, 330 180 L 490 180 C 515 180, 520 70, 540 70', commits: [[350, 180], [420, 180], [480, 180]] },
+      { name: 'main', y: 70, color: 'var(--branch-green)', path: 'M 90 70 L 620 70', commits: [[120, 70], [320, 70], [540, 70]] },
+      { name: 'pr/ui', y: 130, color: 'var(--blast-pink)', path: 'M 120 70 C 145 70, 150 130, 180 130 L 270 130 C 295 130, 300 70, 320 70', commits: [[190, 130], [230, 130], [270, 130]] },
+      { name: 'pr/api', y: 180, color: 'var(--branch-amber)', path: 'M 250 70 C 275 70, 290 180, 330 180 L 490 180 C 515 180, 520 70, 540 70', commits: [[350, 180], [420, 180], [480, 180]] },
     ],
   },
   {
@@ -55,11 +55,11 @@ const STRATEGIES: StrategySpec[] = [
     pros: ['Clear isolation for scheduled versioned releases (v2.4, v3.0)', 'Supports patching older released versions safely'],
     cons: ['Heavy cognitive load for juniors', 'Slow feedback loops and painful back-merges'],
     branches: [
-      { name: 'main', y: 55, color: '#22c55e', path: 'M 90 55 L 620 55', commits: [[110, 55], [460, 55], [585, 55]] },
-      { name: 'hotfix', y: 95, color: '#ef4444', path: 'M 460 55 C 480 55, 480 95, 505 95 L 545 95 C 565 95, 565 55, 585 55', commits: [[525, 95]] },
-      { name: 'release/*', y: 135, color: '#eab308', path: 'M 330 175 C 355 175, 355 135, 385 135 L 430 135 C 445 135, 445 55, 460 55', commits: [[398, 135]] },
+      { name: 'main', y: 55, color: 'var(--branch-green)', path: 'M 90 55 L 620 55', commits: [[110, 55], [460, 55], [585, 55]] },
+      { name: 'hotfix', y: 95, color: 'var(--blast-red)', path: 'M 460 55 C 480 55, 480 95, 505 95 L 545 95 C 565 95, 565 55, 585 55', commits: [[525, 95]] },
+      { name: 'release/*', y: 135, color: 'var(--branch-amber)', path: 'M 330 175 C 355 175, 355 135, 385 135 L 430 135 C 445 135, 445 55, 460 55', commits: [[398, 135]] },
       { name: 'develop', y: 175, color: '#3b82f6', path: 'M 90 175 L 620 175', commits: [[140, 175], [270, 175], [330, 175], [585, 175]] },
-      { name: 'feature/*', y: 215, color: '#a855f7', path: 'M 140 175 C 165 175, 165 215, 190 215 L 235 215 C 255 215, 255 175, 270 175', commits: [[212, 215]] },
+      { name: 'feature/*', y: 215, color: 'var(--branch-purple)', path: 'M 140 175 C 165 175, 165 215, 190 215 L 235 215 C 255 215, 255 175, 270 175', commits: [[212, 215]] },
     ],
   },
 ];
@@ -88,6 +88,7 @@ export function GitStrategyLab({ companySize = 'all' }: { companySize?: CompanyS
             <button
               key={s.id}
               type="button"
+              aria-pressed={isCurrent}
               onClick={() => setActiveId(s.id)}
               className={`relative rounded-md border px-3.5 py-2 text-[12.5px] font-medium transition-colors ${
                 isCurrent

@@ -25,7 +25,7 @@ const HOPS: TraceHop[] = [
   { id: 'redis', label: 'Redis Cache / Idem', layer: 'Data', hitMs: 1, missMs: 2, status: 'HIT/SET', detail: 'Checks idem:org:uuid key for duplicate double-tap retries.', tip: 'Always set a TTL expiration and jitter to prevent stampedes.' },
   { id: 'pg', label: 'Postgres Primary', layer: 'Data', hitMs: 0, missMs: 36, status: 'COMMIT', detail: 'Writes order + line_items inside a single ACID transaction.', tip: 'Use composite indexes and connection pooling (PgBouncer).' },
   { id: 'stripe', label: 'External Payment API', layer: 'Vendor', hitMs: 0, missMs: 215, status: '200 OK', detail: 'Calls upstream card processor with idempotency key + timeout.', tip: 'Third-party APIs are almost always the dominant p99 latency slice.' },
-  { id: 'kafka', label: 'Kafka / SQS Event', layer: 'Async', hitMs: 2, missMs: 3, status: 'ENQ', detail: 'Publishes order.paid for receipt email, PDF invoice & analytics.', tip: 'Keep slow side effects async with retries and a Dead Letter Queue.' },
+  { id: 'kafka', label: 'Kafka / SQS Event', layer: 'Async', hitMs: 0, missMs: 3, status: 'ENQ', detail: 'Publishes order.paid for receipt email, PDF invoice & analytics (skipped on idempotent retry!).', tip: 'Keep slow side effects async with retries and a Dead Letter Queue.' },
 ];
 
 export function HttpTraceLab() {
@@ -125,7 +125,12 @@ export function HttpTraceLab() {
               <button
                 key={hop.id}
                 type="button"
-                onClick={() => setSelectedIdx(idx)}
+                onClick={() => {
+                  for (const id of timers.current) window.clearTimeout(id);
+                  timers.current = [];
+                  setRunning(false);
+                  setSelectedIdx(idx);
+                }}
                 className={`flex w-full items-center gap-3 rounded-md border px-3 py-2 text-left transition-colors ${
                   isActive || isSelected
                     ? 'border-[var(--text-primary)] bg-[var(--bg-elevated)]'
@@ -137,7 +142,7 @@ export function HttpTraceLab() {
                 <span className="font-mono-tabular w-6 shrink-0 text-[10px] text-[var(--text-muted)]">
                   {String(idx + 1).padStart(2, '0')}
                 </span>
-                <div className="w-40 shrink-0 truncate text-[12px] font-medium text-[var(--text-primary)]">
+                <div className="w-28 shrink-0 truncate text-[12px] font-medium text-[var(--text-primary)] sm:w-40">
                   {hop.label}
                 </div>
                 <div className="flex-1">
@@ -147,7 +152,7 @@ export function HttpTraceLab() {
                       animate={{ width: `${widthPct}%` }}
                       transition={{ type: 'spring', stiffness: 260, damping: 30 }}
                       className={`h-full rounded-full ${
-                        isActive ? 'bg-[var(--cta-bg)]' : ms >= 100 ? 'bg-[#f59e0b] semantic-dot' : 'bg-[var(--border-strong)]'
+                        isActive ? 'bg-[var(--cta-bg)]' : ms >= 100 ? 'bg-[var(--branch-amber)] semantic-dot' : 'bg-[var(--border-strong)]'
                       }`}
                     />
                   </div>
@@ -164,7 +169,7 @@ export function HttpTraceLab() {
         </div>
 
         {/* Selected Hop Breakdown */}
-        <div className="rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-5 lg:col-span-4">
+        <div aria-live="polite" className="rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-5 lg:col-span-4">
           <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
             Hop {String(selectedIdx + 1).padStart(2, '0')} · {current.layer}
           </div>

@@ -1,16 +1,30 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
-import { Network, Compass, Users, Terminal, BookOpen } from 'lucide-react';
-import { ALL_NODES, NODE_MAP, PHASES, validateGraphData } from './data';
-import { loadPrefs, savePrefs } from './lib/storage';
+import { Network, Compass, TrendingUp, Users, Terminal, BookOpen } from 'lucide-react';
+import { ALL_NODES, CASE_STUDY_MAP, NODE_MAP, PHASES, ROLE_TRACK_MAP, validateGraphData } from './data';
+import { downloadBlob, loadPrefs, savePrefs } from './lib/storage';
+import {
+  VALID_CASE_STUDIES,
+  VALID_EDGE_STYLES,
+  VALID_FONTS,
+  VALID_GRIDS,
+  VALID_HOPS,
+  VALID_LANGS,
+  VALID_ROLE_TRACKS,
+  VALID_SIZES,
+  VALID_THEMES,
+  VALID_TREES,
+  sanitizePrefs,
+} from './lib/sanitizePrefs';
 import { useKeyboardShortcuts } from './hooks/useKeyboardShortcuts';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { IconRail } from './components/IconRail';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
-import { GraphCanvas, type GraphCanvasHandle } from './components/GraphCanvas';
+import { GraphCanvas, type GraphCanvasHandle, type PendingCameraAction } from './components/GraphCanvas';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { CommandPalette } from './components/CommandPalette';
-import type { CaseStudyId, CompanySize, FontPreset, LangMode, PersistedPrefs, PhaseId, RoleTrackId, ThemeMode, TreeStyle, ViewId } from './types/production';
+import type { CaseStudyId, CompanySize, EdgeStyle, FontPreset, LangMode, PersistedPrefs, PhaseId, RoleTrackId, ThemeMode, TreeStyle, ViewId } from './types/production';
 
 const WalkthroughView = lazy(() =>
   import('./components/WalkthroughView').then((m) => ({ default: m.WalkthroughView }))
@@ -49,8 +63,6 @@ const VIEW_TITLES: Record<ViewId, string> = {
 };
 
 const VALID_VIEWS = new Set<ViewId>(['graph', 'walkthrough', 'evolution', 'matrix', 'simulator', 'glossary']);
-const VALID_SIZES = new Set<CompanySize>(['all', 'startup', 'scaleup', 'enterprise']);
-const VALID_TREES = new Set<TreeStyle>(['horizontal', 'vertical', 'radial', 'pyramid']);
 
 function readInitialUrlState() {
   if (typeof window === 'undefined') return {};
@@ -60,45 +72,110 @@ function readInitialUrlState() {
   const size = sp.get('size') as CompanySize | null;
   const tree = sp.get('tree') as TreeStyle | null;
   const theme = sp.get('theme') as ThemeMode | null;
+  const role = sp.get('role') as RoleTrackId | null;
+  const cs = sp.get('case') as CaseStudyId | null;
+  const lang = sp.get('lang') as LangMode | null;
+  const font = sp.get('font') as FontPreset | null;
+  const edge = sp.get('edge') as EdgeStyle | null;
+  const hopsNum = Number(sp.get('hops'));
+  const grid = sp.get('grid') as 'dots' | 'lines' | 'none' | null;
   const mode = sp.get('mode');
+  const validNode = node && Object.hasOwn(NODE_MAP, node) ? node : undefined;
+
   return {
     view: view && VALID_VIEWS.has(view) ? view : undefined,
-    node: node && NODE_MAP[node] ? node : undefined,
+    node: validNode,
     size: size && VALID_SIZES.has(size) ? size : undefined,
     tree: tree && VALID_TREES.has(tree) ? tree : undefined,
-    theme: theme === 'light' || theme === 'dark' ? theme : undefined,
+    theme: theme && VALID_THEMES.has(theme) ? theme : undefined,
+    role: role && VALID_ROLE_TRACKS.has(role) ? role : undefined,
+    caseStudy: cs && VALID_CASE_STUDIES.has(cs) ? cs : undefined,
+    lang: lang && VALID_LANGS.has(lang) ? lang : undefined,
+    font: font && VALID_FONTS.has(font) ? font : undefined,
+    edge: edge && VALID_EDGE_STYLES.has(edge) ? edge : undefined,
+    hops: VALID_HOPS.has(hopsNum as 1 | 2 | 4) ? (hopsNum as 1 | 2 | 4) : undefined,
+    grid: grid && VALID_GRIDS.has(grid) ? grid : undefined,
+    mono: sp.get('mono') === '1' ? true : undefined,
+    hc: sp.get('hc') === '1' ? true : undefined,
+    focus: sp.get('focus') === '1' ? true : undefined,
+    blast: sp.get('blast') === '1' ? true : undefined,
     fresher: mode === 'fresher' ? true : mode === 'full' ? false : undefined,
   };
 }
 
 export function App() {
   const urlInit = useMemo(() => readInitialUrlState(), []);
+  const initialView: ViewId = urlInit.view ?? 'graph';
+  const initialNode = initialView === 'graph' ? urlInit.node ?? null : null;
+
   const [prefs, setPrefs] = useState<PersistedPrefs>(() => {
     const base = loadPrefs();
-    return {
+    const merged: PersistedPrefs = {
       ...base,
       ...(urlInit.size ? { companySize: urlInit.size } : {}),
       ...(urlInit.tree ? { treeStyle: urlInit.tree } : {}),
       ...(urlInit.theme ? { theme: urlInit.theme } : {}),
+      ...(urlInit.role ? { roleTrack: urlInit.role } : {}),
+      ...(urlInit.caseStudy ? { caseStudy: urlInit.caseStudy } : {}),
+      ...(urlInit.lang ? { langMode: urlInit.lang } : {}),
+      ...(urlInit.font ? { fontPreset: urlInit.font } : {}),
+      ...(urlInit.edge ? { edgeStyle: urlInit.edge } : {}),
+      ...(urlInit.hops ? { hopDistance: urlInit.hops } : {}),
+      ...(urlInit.grid ? { gridStyle: urlInit.grid } : {}),
+      ...(urlInit.mono !== undefined ? { monoMode: urlInit.mono } : {}),
+      ...(urlInit.hc !== undefined ? { highContrast: urlInit.hc } : {}),
+      ...(urlInit.focus !== undefined ? { focusMode: urlInit.focus } : {}),
+      ...(urlInit.blast !== undefined ? { showBlastBadges: urlInit.blast } : {}),
       ...(urlInit.fresher !== undefined ? { fresherOnly: urlInit.fresher } : {}),
     };
+    if (initialNode) {
+      const targetPhase = NODE_MAP[initialNode]?.phaseId;
+      if (targetPhase && merged.collapsedPhases.includes(targetPhase)) {
+        merged.collapsedPhases = merged.collapsedPhases.filter((p) => p !== targetPhase);
+      }
+    }
+    return merged;
   });
-  const [activeView, setActiveView] = useState<ViewId>(urlInit.view ?? 'graph');
+
+  const [activeView, setActiveView] = useState<ViewId>(initialView);
   const [sidebarOpen, setSidebarOpen] = useState(() =>
     typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
   );
-  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(urlInit.node ?? null);
+  const [selectedNodeId, setSelectedNodeId] = useState<string | null>(initialNode);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [focusedTermId, setFocusedTermId] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState('');
 
+  const actionSeqRef = useRef(initialNode ? 1 : 0);
+  const [pendingAction, setPendingAction] = useState<PendingCameraAction | null>(() =>
+    initialNode ? { type: 'node', id: initialNode, seq: 1 } : null
+  );
+
   const canvasRef = useRef<GraphCanvasHandle | null>(null);
+
+  const queueCameraAction = useCallback((type: PendingCameraAction['type'], id?: string) => {
+    actionSeqRef.current += 1;
+    setPendingAction({ type, id, seq: actionSeqRef.current });
+  }, []);
+
+  const consumePendingAction = useCallback((seq: number) => {
+    setPendingAction((cur) => (cur && cur.seq === seq ? null : cur));
+  }, []);
 
   useEffect(() => {
     if (import.meta.env.DEV) {
       const issues = validateGraphData();
       if (issues.length > 0) console.warn('[ShipTree] Graph integrity issues:', issues);
     }
+  }, []);
+
+  // Recover gracefully when a mid-session deploy replaces hashed lazy chunks
+  useEffect(() => {
+    const onPreloadError = () => {
+      window.location.reload();
+    };
+    window.addEventListener('vite:preloadError', onPreloadError);
+    return () => window.removeEventListener('vite:preloadError', onPreloadError);
   }, []);
 
   useEffect(() => {
@@ -110,21 +187,53 @@ export function App() {
     document.documentElement.dataset.mono = String(prefs.monoMode);
     document.documentElement.dataset.highContrast = String(prefs.highContrast);
     document.documentElement.dataset.font = prefs.fontPreset;
-  }, [prefs.theme, prefs.monoMode, prefs.highContrast, prefs.fontPreset]);
+    document.documentElement.lang = prefs.langMode === 'simple' ? 'en' : prefs.langMode;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', prefs.theme === 'light' ? '#ffffff' : '#000000');
+  }, [prefs.theme, prefs.monoMode, prefs.highContrast, prefs.fontPreset, prefs.langMode]);
 
-  // URL Deep-Linking sync via replaceState (never pollutes history stack)
+  // URL Deep-Linking sync preserving window.location.hash
   useEffect(() => {
     const sp = new URLSearchParams();
     if (activeView !== 'graph') sp.set('view', activeView);
     if (selectedNodeId) sp.set('node', selectedNodeId);
     if (prefs.fresherOnly) sp.set('mode', 'fresher');
     if (prefs.companySize !== 'all') sp.set('size', prefs.companySize);
+    if (prefs.roleTrack !== 'all') sp.set('role', prefs.roleTrack);
+    if (prefs.caseStudy !== 'none') sp.set('case', prefs.caseStudy);
     if (prefs.treeStyle !== 'horizontal') sp.set('tree', prefs.treeStyle);
     if (prefs.theme !== 'dark') sp.set('theme', prefs.theme);
+    if (prefs.langMode !== 'en') sp.set('lang', prefs.langMode);
+    if (prefs.fontPreset !== 'geist') sp.set('font', prefs.fontPreset);
+    if (prefs.edgeStyle !== 'bezier') sp.set('edge', prefs.edgeStyle);
+    if (prefs.hopDistance !== 2) sp.set('hops', String(prefs.hopDistance));
+    if (prefs.gridStyle !== 'dots') sp.set('grid', prefs.gridStyle);
+    if (prefs.monoMode) sp.set('mono', '1');
+    if (prefs.highContrast) sp.set('hc', '1');
+    if (prefs.focusMode) sp.set('focus', '1');
+    if (prefs.showBlastBadges) sp.set('blast', '1');
     const qs = sp.toString();
-    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    const nextUrl = `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
     window.history.replaceState(null, '', nextUrl);
-  }, [activeView, selectedNodeId, prefs.fresherOnly, prefs.companySize, prefs.treeStyle, prefs.theme]);
+  }, [
+    activeView,
+    selectedNodeId,
+    prefs.fresherOnly,
+    prefs.companySize,
+    prefs.roleTrack,
+    prefs.caseStudy,
+    prefs.treeStyle,
+    prefs.theme,
+    prefs.langMode,
+    prefs.fontPreset,
+    prefs.edgeStyle,
+    prefs.hopDistance,
+    prefs.gridStyle,
+    prefs.monoMode,
+    prefs.highContrast,
+    prefs.focusMode,
+    prefs.showBlastBadges,
+  ]);
 
   useEffect(() => {
     document.title = VIEW_TITLES[activeView];
@@ -133,34 +242,38 @@ export function App() {
   const learnedSet = useMemo(() => new Set(prefs.learnedIds), [prefs.learnedIds]);
   const bookmarkSet = useMemo(() => new Set(prefs.bookmarkedIds), [prefs.bookmarkedIds]);
 
-  const copyShareUrl = useCallback(async (nodeOverride?: string) => {
+  const copyShareUrl = useCallback(async (nodeOverride?: string): Promise<boolean> => {
     const sp = new URLSearchParams(window.location.search);
     if (nodeOverride) {
       sp.set('view', 'graph');
       sp.set('node', nodeOverride);
     }
     const qs = sp.toString();
-    const url = `${window.location.origin}${window.location.pathname}${qs ? `?${qs}` : ''}`;
+    const url = `${window.location.origin}${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`;
     try {
       await navigator.clipboard.writeText(url);
       setLiveStatus('Copied shareable deep link');
+      return true;
     } catch {
-      // Clipboard fallback ignored
+      setLiveStatus('Clipboard unavailable: copy URL from the address bar');
+      return false;
     }
   }, []);
 
   const toggleLearned = useCallback((id: string) => {
-    setPrefs((prev) => {
-      const exists = prev.learnedIds.includes(id);
-      const learnedIds = exists
+    if (!Object.hasOwn(NODE_MAP, id)) return;
+    const exists = learnedSet.has(id);
+    setPrefs((prev) => ({
+      ...prev,
+      learnedIds: prev.learnedIds.includes(id)
         ? prev.learnedIds.filter((x) => x !== id)
-        : [...prev.learnedIds, id];
-      setLiveStatus(exists ? 'Removed from learned nodes' : 'Marked node as learned');
-      return { ...prev, learnedIds };
-    });
-  }, []);
+        : [...prev.learnedIds, id],
+    }));
+    setLiveStatus(exists ? 'Removed from learned nodes' : 'Marked node as learned');
+  }, [learnedSet]);
 
   const toggleBookmark = useCallback((id: string) => {
+    if (!Object.hasOwn(NODE_MAP, id)) return;
     setPrefs((prev) => {
       const exists = prev.bookmarkedIds.includes(id);
       return {
@@ -181,6 +294,7 @@ export function App() {
   }, []);
 
   const saveNodeNote = useCallback((nodeId: string, text: string) => {
+    if (!Object.hasOwn(NODE_MAP, nodeId)) return;
     setPrefs((prev) => ({
       ...prev,
       nodeNotes: { ...prev.nodeNotes, [nodeId]: text },
@@ -188,6 +302,7 @@ export function App() {
   }, []);
 
   const saveToolOverride = useCallback((nodeId: string, text: string) => {
+    if (!Object.hasOwn(NODE_MAP, nodeId)) return;
     setPrefs((prev) => ({
       ...prev,
       teamToolOverrides: { ...prev.teamToolOverrides, [nodeId]: text },
@@ -218,6 +333,14 @@ export function App() {
     });
   }, []);
 
+  const expandPhase = useCallback((id: PhaseId) => {
+    setPrefs((prev) =>
+      prev.collapsedPhases.includes(id)
+        ? { ...prev, collapsedPhases: prev.collapsedPhases.filter((p) => p !== id) }
+        : prev
+    );
+  }, []);
+
   const expandAllPhases = useCallback(() => {
     setPrefs((prev) => ({ ...prev, collapsedPhases: [] }));
     setLiveStatus('Expanded all 12 phases');
@@ -229,33 +352,21 @@ export function App() {
   }, []);
 
   const handleSelectNode = useCallback((nodeId: string) => {
+    if (!Object.hasOwn(NODE_MAP, nodeId)) return;
     const target = NODE_MAP[nodeId];
-    if (!target) return;
     setSelectedNodeId(nodeId);
-    setPrefs((prev) =>
-      prev.collapsedPhases.includes(target.phaseId)
-        ? { ...prev, collapsedPhases: prev.collapsedPhases.filter((p) => p !== target.phaseId) }
-        : prev
-    );
+    expandPhase(target.phaseId);
     if (activeView !== 'graph') setActiveView('graph');
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => canvasRef.current?.focusNode(nodeId));
-    });
+    queueCameraAction('node', nodeId);
     if (typeof window !== 'undefined' && window.innerWidth < 1024) setSidebarOpen(false);
-  }, [activeView]);
+  }, [activeView, expandPhase, queueCameraAction]);
 
   const handleJumpToPhase = useCallback((phaseId: PhaseId) => {
-    setPrefs((prev) =>
-      prev.collapsedPhases.includes(phaseId)
-        ? { ...prev, collapsedPhases: prev.collapsedPhases.filter((p) => p !== phaseId) }
-        : prev
-    );
+    expandPhase(phaseId);
     if (activeView !== 'graph') setActiveView('graph');
-    window.requestAnimationFrame(() => {
-      window.requestAnimationFrame(() => canvasRef.current?.focusPhase(phaseId));
-    });
+    queueCameraAction('phase', phaseId);
     if (typeof window !== 'undefined' && window.innerWidth < 1024) setSidebarOpen(false);
-  }, [activeView]);
+  }, [activeView, expandPhase, queueCameraAction]);
 
   const handleJumpToGlossary = useCallback((termId: string) => {
     setFocusedTermId(termId);
@@ -314,6 +425,7 @@ export function App() {
       exportedAt: new Date().toISOString(),
       companySize: prefs.companySize,
       caseStudy: prefs.caseStudy,
+      roleTrack: prefs.roleTrack,
       learnedIds: prefs.learnedIds,
       bookmarkedIds: prefs.bookmarkedIds,
       checklistIds: prefs.checklistIds,
@@ -321,34 +433,23 @@ export function App() {
       teamToolOverrides: prefs.teamToolOverrides,
     };
     const blob = new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `shiptree-team-pack-${prefs.companySize}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, `shiptree-team-pack-${prefs.companySize}.json`);
     setLiveStatus('Exported Team Blueprint JSON pack');
   }, [prefs]);
 
   const importBlueprintPack = useCallback(async (file: File) => {
     try {
+      if (file.size > 2 * 1024 * 1024) {
+        setLiveStatus('Import failed: pack exceeds 2 MB limit');
+        return;
+      }
       const text = await file.text();
-      const parsed = JSON.parse(text) as Partial<PersistedPrefs>;
-      setPrefs((prev) => ({
-        ...prev,
-        learnedIds: Array.isArray(parsed.learnedIds) ? parsed.learnedIds : prev.learnedIds,
-        bookmarkedIds: Array.isArray(parsed.bookmarkedIds) ? parsed.bookmarkedIds : prev.bookmarkedIds,
-        checklistIds: Array.isArray(parsed.checklistIds) ? parsed.checklistIds : prev.checklistIds,
-        nodeNotes:
-          parsed.nodeNotes && typeof parsed.nodeNotes === 'object' ? parsed.nodeNotes : prev.nodeNotes,
-        teamToolOverrides:
-          parsed.teamToolOverrides && typeof parsed.teamToolOverrides === 'object'
-            ? parsed.teamToolOverrides
-            : prev.teamToolOverrides,
-        companySize:
-          parsed.companySize && VALID_SIZES.has(parsed.companySize) ? parsed.companySize : prev.companySize,
-        caseStudy: parsed.caseStudy ? parsed.caseStudy : prev.caseStudy,
-      }));
+      const parsed: unknown = JSON.parse(text);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        setLiveStatus('Import failed: expected a JSON object');
+        return;
+      }
+      setPrefs((prev) => sanitizePrefs(parsed, prev));
       setLiveStatus(`Imported pack: ${file.name}`);
     } catch {
       setLiveStatus('Import failed: invalid JSON blueprint pack');
@@ -371,9 +472,17 @@ export function App() {
     setPrefs((prev) => ({ ...prev, hopDistance }));
   }, []);
 
+  // Filter Vim J/K navigation nodes by ALL active canvas filters
   const orderedNodes = useMemo(() => {
-    return prefs.fresherOnly ? ALL_NODES.filter((n) => n.fresherEssential) : ALL_NODES;
-  }, [prefs.fresherOnly]);
+    const roleSet = prefs.roleTrack !== 'all' ? ROLE_TRACK_MAP[prefs.roleTrack].nodeIds : null;
+    const caseSet = prefs.caseStudy !== 'none' ? CASE_STUDY_MAP[prefs.caseStudy].nodeIds : null;
+    return ALL_NODES.filter((n) => {
+      if (prefs.fresherOnly && !n.fresherEssential) return false;
+      if (roleSet && !roleSet.has(n.id)) return false;
+      if (caseSet && !caseSet.has(n.id)) return false;
+      return true;
+    });
+  }, [prefs.fresherOnly, prefs.roleTrack, prefs.caseStudy]);
 
   const stepNode = useCallback(
     (delta: 1 | -1) => {
@@ -422,20 +531,33 @@ export function App() {
 
   const handleFitAll = useCallback(() => {
     if (activeView !== 'graph') setActiveView('graph');
-    window.requestAnimationFrame(() => canvasRef.current?.fitAll());
-  }, [activeView]);
+    queueCameraAction('fitAll');
+  }, [activeView, queueCameraAction]);
 
   const handleSwitchView = useCallback((nextView: ViewId) => {
     setActiveView(nextView);
     if (nextView !== 'graph') setSelectedNodeId(null);
   }, []);
 
+  // Single centralized Escape precedence
+  const handleEscape = useCallback(() => {
+    if (cmdOpen) {
+      setCmdOpen(false);
+      return;
+    }
+    if (activeView === 'graph' && canvasRef.current?.dismissTransient()) {
+      return;
+    }
+    if (selectedNodeId) {
+      setSelectedNodeId(null);
+    }
+  }, [cmdOpen, activeView, selectedNodeId]);
+
   useKeyboardShortcuts({
+    modalOpen: cmdOpen,
+    activeView,
     onOpenCommand: () => setCmdOpen(true),
-    onEscape: () => {
-      if (cmdOpen) setCmdOpen(false);
-      else if (selectedNodeId) setSelectedNodeId(null);
-    },
+    onEscape: handleEscape,
     onToggleFocus: toggleFocus,
     onResetCamera: handleFitAll,
     onSwitchView: handleSwitchView,
@@ -534,87 +656,93 @@ export function App() {
           />
 
           <main id="workspace-main" tabIndex={-1} className="relative flex-1 overflow-hidden focus:outline-none">
-            <Suspense fallback={<ViewFallback />}>
-              <AnimatePresence mode="wait">
-                {activeView === 'graph' && (
-                  <motion.div key="view-graph" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
-                    <GraphCanvas
-                      ref={canvasRef}
-                      selectedNodeId={selectedNodeId}
-                      onSelectNode={handleSelectNode}
-                      onClearSelection={() => setSelectedNodeId(null)}
-                      collapsedPhases={prefs.collapsedPhases}
-                      onToggleCollapsePhase={toggleCollapsePhase}
-                      learnedSet={learnedSet}
-                      fresherOnly={prefs.fresherOnly}
-                      focusMode={prefs.focusMode}
-                      showFlowDots={prefs.showFlowDots}
-                      gridStyle={prefs.gridStyle}
-                      onCycleGridStyle={cycleGridStyle}
-                      treeStyle={prefs.treeStyle}
-                      onSetTreeStyle={setTreeStyle}
-                      edgeStyle={prefs.edgeStyle}
-                      onToggleEdgeStyle={toggleEdgeStyle}
-                      hopDistance={prefs.hopDistance}
-                      onSetHopDistance={setHopDistance}
-                      companySize={prefs.companySize}
-                      roleTrack={prefs.roleTrack}
-                      caseStudy={prefs.caseStudy}
-                      showBlastBadges={prefs.showBlastBadges}
-                      theme={prefs.theme}
-                      langMode={prefs.langMode}
-                    />
-                  </motion.div>
-                )}
+            <ErrorBoundary>
+              <Suspense fallback={<ViewFallback />}>
+                <AnimatePresence mode="wait">
+                  {activeView === 'graph' && (
+                    <motion.div key="view-graph" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
+                      <GraphCanvas
+                        ref={canvasRef}
+                        selectedNodeId={selectedNodeId}
+                        onSelectNode={handleSelectNode}
+                        onClearSelection={() => setSelectedNodeId(null)}
+                        collapsedPhases={prefs.collapsedPhases}
+                        onToggleCollapsePhase={toggleCollapsePhase}
+                        onExpandPhase={expandPhase}
+                        learnedSet={learnedSet}
+                        fresherOnly={prefs.fresherOnly}
+                        focusMode={prefs.focusMode}
+                        showFlowDots={prefs.showFlowDots}
+                        gridStyle={prefs.gridStyle}
+                        onCycleGridStyle={cycleGridStyle}
+                        treeStyle={prefs.treeStyle}
+                        onSetTreeStyle={setTreeStyle}
+                        edgeStyle={prefs.edgeStyle}
+                        onToggleEdgeStyle={toggleEdgeStyle}
+                        hopDistance={prefs.hopDistance}
+                        onSetHopDistance={setHopDistance}
+                        companySize={prefs.companySize}
+                        roleTrack={prefs.roleTrack}
+                        caseStudy={prefs.caseStudy}
+                        showBlastBadges={prefs.showBlastBadges}
+                        theme={prefs.theme}
+                        langMode={prefs.langMode}
+                        pendingAction={pendingAction}
+                        onConsumePendingAction={consumePendingAction}
+                      />
+                    </motion.div>
+                  )}
 
-                {activeView === 'walkthrough' && (
-                  <motion.div key="view-walkthrough" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
-                    <WalkthroughView onOpenNodeInGraph={handleSelectNode} companySize={prefs.companySize} />
-                  </motion.div>
-                )}
+                  {activeView === 'walkthrough' && (
+                    <motion.div key="view-walkthrough" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
+                      <WalkthroughView onOpenNodeInGraph={handleSelectNode} companySize={prefs.companySize} />
+                    </motion.div>
+                  )}
 
-                {activeView === 'evolution' && (
-                  <motion.div key="view-evolution" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
-                    <EvolutionView
-                      onOpenNodeInGraph={handleSelectNode}
-                      onApplySizeLens={(sz) => {
-                        setCompanySize(sz);
-                        handleSwitchView('graph');
-                      }}
-                    />
-                  </motion.div>
-                )}
+                  {activeView === 'evolution' && (
+                    <motion.div key="view-evolution" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
+                      <EvolutionView
+                        onOpenNodeInGraph={handleSelectNode}
+                        onApplySizeLens={(sz) => {
+                          setCompanySize(sz);
+                          handleSwitchView('graph');
+                          queueCameraAction('fitAll');
+                        }}
+                      />
+                    </motion.div>
+                  )}
 
-                {activeView === 'matrix' && (
-                  <motion.div key="view-matrix" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
-                    <MatrixView onOpenNodeInGraph={handleSelectNode} companySize={prefs.companySize} />
-                  </motion.div>
-                )}
+                  {activeView === 'matrix' && (
+                    <motion.div key="view-matrix" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
+                      <MatrixView onOpenNodeInGraph={handleSelectNode} companySize={prefs.companySize} />
+                    </motion.div>
+                  )}
 
-                {activeView === 'simulator' && (
-                  <motion.div key="view-simulator" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
-                    <SimulatorView companySize={prefs.companySize} />
-                  </motion.div>
-                )}
+                  {activeView === 'simulator' && (
+                    <motion.div key="view-simulator" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
+                      <SimulatorView companySize={prefs.companySize} />
+                    </motion.div>
+                  )}
 
-                {activeView === 'glossary' && (
-                  <motion.div key="view-glossary" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
-                    <GlossaryDocsView
-                      focusedTermId={focusedTermId}
-                      onClearFocusedTerm={() => setFocusedTermId(null)}
-                      onOpenNodeInGraph={handleSelectNode}
-                      checklistIds={prefs.checklistIds}
-                      onToggleChecklist={toggleChecklist}
-                      learnedIds={prefs.learnedIds}
-                      companySize={prefs.companySize}
-                      quizBestStreak={prefs.quizBestStreak}
-                      quizAnswered={prefs.quizAnswered}
-                      onRecordQuizAnswer={recordQuizAnswer}
-                    />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </Suspense>
+                  {activeView === 'glossary' && (
+                    <motion.div key="view-glossary" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.16 }} className="h-full w-full">
+                      <GlossaryDocsView
+                        focusedTermId={focusedTermId}
+                        onClearFocusedTerm={() => setFocusedTermId(null)}
+                        onOpenNodeInGraph={handleSelectNode}
+                        checklistIds={prefs.checklistIds}
+                        onToggleChecklist={toggleChecklist}
+                        learnedIds={prefs.learnedIds}
+                        companySize={prefs.companySize}
+                        quizBestStreak={prefs.quizBestStreak}
+                        quizAnswered={prefs.quizAnswered}
+                        onRecordQuizAnswer={recordQuizAnswer}
+                      />
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </Suspense>
+            </ErrorBoundary>
           </main>
 
           <nav
@@ -625,6 +753,7 @@ export function App() {
               [
                 ['graph', 'Tree', Network],
                 ['walkthrough', 'Story', Compass],
+                ['evolution', 'Scale', TrendingUp],
                 ['matrix', 'RACI', Users],
                 ['simulator', 'Labs', Terminal],
                 ['glossary', 'Docs', BookOpen],
@@ -636,7 +765,7 @@ export function App() {
                   key={id}
                   type="button"
                   onClick={() => handleSwitchView(id)}
-                  className={`flex flex-col items-center gap-0.5 rounded px-2.5 py-1 text-[10px] ${
+                  className={`flex flex-col items-center gap-0.5 rounded px-2 py-1 text-[10px] ${
                     active ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
                   }`}
                 >

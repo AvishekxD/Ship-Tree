@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Terminal, RotateCcw } from 'lucide-react';
 
@@ -26,12 +26,23 @@ const QUICK_COMMANDS = [
 
 export function GitCliLab() {
   const [commits, setCommits] = useState<CommitNode[]>(INITIAL_COMMITS);
+  const [featBaseIdx, setFeatBaseIdx] = useState(0);
   const [rebased, setRebased] = useState(false);
   const [input, setInput] = useState('');
+  const seqRef = useRef(1);
   const [output, setOutput] = useState<string[]>([
     'ShipTree Git Sandbox ready. Click a quick command or type your own.',
     'Try: git rebase main, git push --force-with-lease, git reflog, git revert HEAD',
   ]);
+
+  const nextSha = (prefix: string) => {
+    const id = `${prefix}${seqRef.current.toString(16).padStart(3, '0')}`;
+    seqRef.current += 1;
+    return id;
+  };
+
+  const mainCommits = commits.filter((c) => c.branch === 'main');
+  const featCommits = commits.filter((c) => c.branch === 'feat');
 
   const runCmd = (raw: string) => {
     const cmd = raw.trim();
@@ -41,28 +52,38 @@ export function GitCliLab() {
     if (cmd === 'help') {
       nextLog.push('Commands: git status, git commit -m "...", git rebase main, git push --force-with-lease, git revert HEAD, git cherry-pick <sha>, git reflog');
     } else if (cmd === 'git status') {
-      nextLog.push('On branch feat/eng-412 · clean working tree · 1 commit ahead of main');
+      const behind = Math.max(0, mainCommits.length - 1 - featBaseIdx);
+      nextLog.push(
+        `On branch feat/eng-412 · clean tree · ${featCommits.length} commit${featCommits.length === 1 ? '' : 's'} ahead, ${behind} behind main`
+      );
     } else if (cmd.startsWith('git commit')) {
-      const sha = Math.random().toString(16).slice(2, 6);
+      const sha = nextSha('f');
       const msg = cmd.match(/"([^"]+)"/)?.[1] ?? 'update checkout';
       setCommits((prev) => [...prev, { id: sha, branch: 'feat', msg }]);
       nextLog.push(`[feat/eng-412 ${sha}] ${msg}`);
     } else if (cmd.startsWith('git rebase')) {
       setRebased(true);
-      nextLog.push('Successfully rebased feat/eng-412 onto latest origin/main (linear history!).');
+      setFeatBaseIdx(mainCommits.length - 1);
+      nextLog.push('Successfully rebased feat/eng-412 onto latest main (linear history!).');
       nextLog.push('Tip: push safely with git push --force-with-lease (never bare --force).');
-    } else if (cmd.includes('--force-with-lease')) {
+    } else if (cmd.startsWith('git push') && cmd.includes('--force-with-lease')) {
       nextLog.push('OK pushed feat/eng-412 safely (checks nobody else updated remote first!).');
-    } else if (cmd.includes('--force')) {
+    } else if (cmd.startsWith('git push') && (cmd.includes('--force') || /\s-f(\s|$)/.test(cmd))) {
       nextLog.push('WARN bare --force can wipe teammate commits! Always prefer --force-with-lease.');
     } else if (cmd.startsWith('git revert')) {
-      const sha = Math.random().toString(16).slice(2, 6);
+      const sha = nextSha('r');
       setCommits((prev) => [...prev, { id: sha, branch: 'main', msg: 'revert: rollback bad change' }]);
-      nextLog.push(`Created safe compensating commit ${sha} without rewriting shared history!`);
+      nextLog.push(`Created safe compensating commit ${sha} on main without rewriting shared history!`);
     } else if (cmd.startsWith('git cherry-pick')) {
-      const sha = Math.random().toString(16).slice(2, 6);
-      setCommits((prev) => [...prev, { id: sha, branch: 'main', msg: 'cherry-pick: hotfix patch' }]);
-      nextLog.push(`Copied selected commit cleanly onto main as ${sha}.`);
+      const target = cmd.split(/\s+/)[2];
+      const match = commits.find((c) => c.id === target);
+      if (!match) {
+        nextLog.push(`WARN commit "${target ?? ''}" not found. Try: git cherry-pick e5f6`);
+      } else {
+        const sha = nextSha('p');
+        setCommits((prev) => [...prev, { id: sha, branch: 'main', msg: `cherry-pick: ${match.msg}` }]);
+        nextLog.push(`Copied ${match.id} (${match.msg}) cleanly onto main as ${sha}.`);
+      }
     } else if (cmd === 'git reflog') {
       nextLog.push('HEAD@{0}: commit (current) · recovery safety net!');
       nextLog.push('HEAD@{1}: rebase (finish) · old commit SHAs remain recoverable for 30+ days.');
@@ -76,12 +97,17 @@ export function GitCliLab() {
 
   const reset = () => {
     setCommits(INITIAL_COMMITS);
+    setFeatBaseIdx(0);
     setRebased(false);
+    seqRef.current = 1;
     setOutput(['Sandbox reset. Branch feat/eng-412 diverged behind main.']);
   };
 
-  const mainCommits = commits.filter((c) => c.branch === 'main');
-  const featCommits = commits.filter((c) => c.branch === 'feat');
+  const mainEndX = 85 + Math.max(0, mainCommits.length - 1) * 76;
+  const forkX = 85 + Math.min(featBaseIdx, Math.max(0, mainCommits.length - 1)) * 76;
+  const featStartX = forkX + 75;
+  const featEndX = featCommits.length > 0 ? featStartX + (featCommits.length - 1) * 72 : forkX;
+  const svgWidth = Math.max(540, Math.max(mainEndX, featEndX) + 70);
 
   return (
     <div className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-12">
@@ -100,38 +126,38 @@ export function GitCliLab() {
               Reset
             </button>
           </div>
-          <svg viewBox="0 0 540 150" className="h-auto w-full" role="img" aria-label="Interactive Git commit graph">
-            <text x="8" y="48" fontSize="11" fontFamily="Geist Mono, monospace" fill="#22c55e">main</text>
-            <line x1="65" y1="44" x2={Math.max(200, 75 + mainCommits.length * 76)} y2="44" stroke="#22c55e" strokeWidth={2.2} className="semantic-stroke" />
-            {mainCommits.map((c, i) => (
-              <g key={c.id}>
-                <motion.circle cx={85 + i * 76} cy={44} r={6} fill="var(--bg-code)" stroke="#22c55e" strokeWidth={2.2} initial={{ scale: 0 }} animate={{ scale: 1 }} className="semantic-stroke" />
-                <text x={85 + i * 76} y={28} textAnchor="middle" fontSize="9" fontFamily="Geist Mono, monospace" fill="var(--text-muted)">{c.id}</text>
-              </g>
-            ))}
-
-            <text x="8" y="112" fontSize="11" fontFamily="Geist Mono, monospace" fill="#a855f7">feat</text>
-            <path
-              d={
-                rebased
-                  ? `M ${85 + (mainCommits.length - 1) * 76} 44 C ${110 + (mainCommits.length - 1) * 76} 44, ${110 + (mainCommits.length - 1) * 76} 108, ${145 + (mainCommits.length - 1) * 76} 108 L ${145 + (mainCommits.length - 1) * 76 + featCommits.length * 72} 108`
-                  : `M 85 44 C 115 44, 115 108, 160 108 L ${160 + featCommits.length * 72} 108`
-              }
-              fill="none"
-              stroke="#a855f7"
-              strokeWidth={2.2}
-              className="semantic-stroke"
-            />
-            {featCommits.map((c, i) => {
-              const bx = rebased ? 145 + (mainCommits.length - 1) * 76 + i * 72 : 160 + i * 72;
-              return (
+          <div className="geist-scroll overflow-x-auto">
+            <svg viewBox={`0 0 ${svgWidth} 150`} style={{ minWidth: svgWidth }} className="h-[150px] w-full" role="img" aria-label="Interactive Git commit graph">
+              <text x="8" y="48" fontSize="11" fontFamily="Geist Mono, monospace" fill="var(--branch-green)">main</text>
+              <line x1="65" y1="44" x2={mainEndX} y2="44" stroke="var(--branch-green)" strokeWidth={2.2} className="semantic-stroke" />
+              {mainCommits.map((c, i) => (
                 <g key={c.id}>
-                  <motion.circle cx={bx} cy={108} r={6} fill="var(--bg-code)" stroke="#a855f7" strokeWidth={2.2} initial={{ scale: 0 }} animate={{ scale: 1 }} className="semantic-stroke" />
-                  <text x={bx} y={130} textAnchor="middle" fontSize="9" fontFamily="Geist Mono, monospace" fill="var(--text-muted)">{c.id}</text>
+                  <motion.circle cx={85 + i * 76} cy={44} r={6} fill="var(--bg-code)" stroke="var(--branch-green)" strokeWidth={2.2} initial={{ scale: 0 }} animate={{ scale: 1 }} className="semantic-stroke" />
+                  <text x={85 + i * 76} y={28} textAnchor="middle" fontSize="9" fontFamily="Geist Mono, monospace" fill="var(--text-muted)">{c.id}</text>
                 </g>
-              );
-            })}
-          </svg>
+              ))}
+
+              <text x="8" y="112" fontSize="11" fontFamily="Geist Mono, monospace" fill="var(--branch-purple)">feat</text>
+              {featCommits.length > 0 && (
+                <path
+                  d={`M ${forkX} 44 C ${forkX + 30} 44, ${forkX + 30} 108, ${featStartX} 108 L ${featEndX} 108`}
+                  fill="none"
+                  stroke="var(--branch-purple)"
+                  strokeWidth={2.2}
+                  className="semantic-stroke"
+                />
+              )}
+              {featCommits.map((c, i) => {
+                const bx = featStartX + i * 72;
+                return (
+                  <g key={c.id}>
+                    <motion.circle cx={bx} cy={108} r={6} fill="var(--bg-code)" stroke="var(--branch-purple)" strokeWidth={2.2} initial={{ scale: 0 }} animate={{ scale: 1 }} className="semantic-stroke" />
+                    <text x={bx} y={130} textAnchor="middle" fontSize="9" fontFamily="Geist Mono, monospace" fill="var(--text-muted)">{c.id}</text>
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
@@ -153,7 +179,7 @@ export function GitCliLab() {
           <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
           shiptree-git-sandbox
         </div>
-        <div className="geist-scroll min-h-[260px] flex-1 overflow-y-auto p-3.5 font-mono text-[11.5px] leading-relaxed">
+        <div aria-live="polite" className="geist-scroll min-h-[260px] flex-1 overflow-y-auto p-3.5 font-mono text-[11.5px] leading-relaxed">
           {output.map((line, i) => (
             <div key={i} className={line.startsWith('$') ? 'mt-1.5 text-[var(--text-primary)]' : line.startsWith('OK') ? 'text-[var(--status-ok-text)] semantic-dot' : line.startsWith('WARN') ? 'text-[var(--status-warn-text)] semantic-dot' : 'text-[var(--text-secondary)]'}>
               {line}

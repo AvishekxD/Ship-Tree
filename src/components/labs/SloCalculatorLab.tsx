@@ -7,7 +7,7 @@ export function SloCalculatorLab() {
   const monthMinutes = 30 * 24 * 60;
   const errorFraction = (100 - slo) / 100;
   const downtimeMonthMin = monthMinutes * errorFraction;
-  const downtimeWeekMin = downtimeMonthMin / 4.28;
+  const downtimeWeekMin = 7 * 24 * 60 * errorFraction;
   const totalMonthReq = rps * 60 * monthMinutes;
   const allowedFailedReq = Math.round(totalMonthReq * errorFraction);
 
@@ -41,7 +41,7 @@ export function SloCalculatorLab() {
             type="range"
             min={99.0}
             max={99.999}
-            step={0.005}
+            step={0.001}
             value={slo}
             onChange={(e) => setSlo(Number(e.target.value))}
             className="mt-2 w-full"
@@ -51,9 +51,10 @@ export function SloCalculatorLab() {
               <button
                 key={preset}
                 type="button"
+                aria-pressed={Math.abs(slo - preset) < 0.0006}
                 onClick={() => setSlo(preset)}
                 className={`font-mono rounded border px-2 py-0.5 text-[10.5px] ${
-                  Math.abs(slo - preset) < 0.004
+                  Math.abs(slo - preset) < 0.0006
                     ? 'border-[var(--cta-bg)] bg-[var(--cta-bg)] text-[var(--cta-text)]'
                     : 'border-[var(--border-grid)] bg-[var(--bg-surface)] text-[var(--text-secondary)]'
                 }`}
@@ -110,7 +111,7 @@ export function SloCalculatorLab() {
         <div className="rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-4">
           <div className="font-mono text-[10px] uppercase text-[var(--text-muted)]">Burn-Rate Page Alert (14.4x)</div>
           <div className="font-mono-tabular mt-1 text-xl font-semibold text-[var(--status-warn-text)] semantic-dot">
-            {((100 - slo) * 14.4).toFixed(2)}% 5xx for 1h
+            {((100 - slo) * 14.4).toFixed(slo >= 99.99 ? 3 : 2)}% 5xx for 1h
           </div>
           <div className="mt-1 text-[11.5px] text-[var(--text-secondary)]">
             Burns 2% of your whole monthly budget in 1 hour: page on-call!

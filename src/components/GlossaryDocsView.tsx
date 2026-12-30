@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Search, Check, FileText, ArrowUpRight, Download } from 'lucide-react';
 import { ALL_NODES, GLOSSARY, NODE_MAP, NODES_BY_PHASE, PHASES, getSizeVerdict, SIZE_META } from '../data';
+import { downloadBlob } from '../lib/storage';
 import { RichText } from './RichText';
 import { QuizDeck } from './QuizDeck';
 import type { CompanySize } from '../types/production';
@@ -40,7 +41,7 @@ const REPO_DOCS = [
   { path: 'docs/DESIGN_SYSTEM.md', role: 'Dual dark/light monochrome tokens & shape grammar' },
   { path: 'docs/JUNIOR_GUIDE.md', role: 'Day 1 / Week 1 / Month 1 fresher onboarding' },
   { path: 'docs/SCHEMA_GUIDE.md', role: 'Exact rules to add nodes, edges & glossary terms' },
-  { path: 'docs/GLOSSARY.md', role: 'Markdown mirror of all 49 glossary definitions' },
+  { path: 'docs/GLOSSARY.md', role: 'Markdown reference glossary synced with app terms' },
   { path: 'docs/CHANGELOG.md', role: 'Full Keep-a-Changelog release history' },
   { path: 'agent/README.md', role: 'AI Agent operating manual & non-negotiable rules' },
   { path: 'agent/TASKS.md', role: 'Living task board (Done / Planned / Icebox)' },
@@ -67,12 +68,23 @@ export function GlossaryDocsView({
   const categories = ['All', 'Planning', 'Git & Review', 'CI/CD', 'Infra & Data', 'SRE & Ops', 'Security', 'Growth'];
   const checkSet = useMemo(() => new Set(checklistIds), [checklistIds]);
   const learnedSet = useMemo(() => new Set(learnedIds), [learnedIds]);
+  const cardRefs = useRef<Record<string, HTMLElement | null>>({});
+
+  useEffect(() => {
+    if (!focusedTermId) return;
+    setSubTab('reference');
+    setCategory('All');
+    setQuery('');
+    const id = window.requestAnimationFrame(() => {
+      cardRefs.current[focusedTermId]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [focusedTermId]);
 
   const filteredTerms = useMemo(() => {
     const q = query.trim().toLowerCase();
     return GLOSSARY.filter((item) => {
       if (category !== 'All' && item.category !== category) return false;
-      if (focusedTermId && item.id === focusedTermId) return true;
       if (!q) return true;
       return (
         item.term.toLowerCase().includes(q) ||
@@ -80,7 +92,7 @@ export function GlossaryDocsView({
         item.analogy.toLowerCase().includes(q)
       );
     });
-  }, [query, category, focusedTermId]);
+  }, [query, category]);
 
   const exportMasteryMd = () => {
     const lines: string[] = [
@@ -100,12 +112,7 @@ export function GlossaryDocsView({
       lines.push('');
     }
     const blob = new Blob([lines.join('\n')], { type: 'text/markdown' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'shiptree-mastery-summary.md';
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, 'shiptree-mastery-summary.md');
   };
 
   return (
@@ -141,6 +148,7 @@ export function GlossaryDocsView({
                 <button
                   key={id}
                   type="button"
+                  aria-pressed={subTab === id}
                   onClick={() => setSubTab(id)}
                   className={`relative rounded-[5px] px-3 py-1.5 text-[11.5px] font-medium transition-colors ${
                     subTab === id ? 'text-[var(--cta-text)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -161,14 +169,16 @@ export function GlossaryDocsView({
           </div>
         </div>
 
-        {subTab === 'quiz' ? (
+        {/* Keep QuizDeck mounted so switching sub-tabs preserves streak & queue */}
+        <div className={subTab === 'quiz' ? 'block' : 'hidden'}>
           <QuizDeck
             bestStreak={quizBestStreak}
             totalAnswered={quizAnswered}
             onRecordAnswer={onRecordQuizAnswer}
           />
-        ) : (
-          <>
+        </div>
+
+        <div className={subTab === 'reference' ? 'space-y-8' : 'hidden'}>
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
               <section className="rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-5 lg:col-span-7">
                 <div className="flex items-center justify-between">
@@ -269,6 +279,7 @@ export function GlossaryDocsView({
                     <button
                       key={cat}
                       type="button"
+                      aria-pressed={category === cat}
                       onClick={() => setCategory(cat)}
                       className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
                         category === cat
@@ -283,11 +294,18 @@ export function GlossaryDocsView({
               </div>
 
               <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
-                {filteredTerms.map((term) => {
+                {filteredTerms.length === 0 ? (
+                  <div className="col-span-full rounded-lg border border-dashed border-[var(--border-grid)] bg-[var(--bg-panel)] p-8 text-center text-[13px] text-[var(--text-muted)]">
+                    No glossary terms match "{query}" in {category}.
+                  </div>
+                ) : filteredTerms.map((term) => {
                   const highlighted = focusedTermId === term.id;
                   return (
                     <article
                       key={term.id}
+                      ref={(el) => {
+                        cardRefs.current[term.id] = el;
+                      }}
                       className={`flex flex-col rounded-lg border p-4 transition-colors ${
                         highlighted
                           ? 'border-[var(--text-primary)] bg-[var(--bg-elevated)]'
@@ -342,8 +360,7 @@ export function GlossaryDocsView({
                 })}
               </div>
             </section>
-          </>
-        )}
+          </div>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import type { PersistedPrefs } from '../types/production';
+import { sanitizePrefs } from './sanitizePrefs';
 
 const STORAGE_KEY = 'shiptree:prefs:v2';
 
@@ -34,20 +35,8 @@ export function loadPrefs(): PersistedPrefs {
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PREFS;
-    const parsed = JSON.parse(raw) as Partial<PersistedPrefs>;
-    return {
-      ...DEFAULT_PREFS,
-      ...parsed,
-      learnedIds: Array.isArray(parsed.learnedIds) ? parsed.learnedIds : [],
-      bookmarkedIds: Array.isArray(parsed.bookmarkedIds) ? parsed.bookmarkedIds : [],
-      checklistIds: Array.isArray(parsed.checklistIds) ? parsed.checklistIds : [],
-      nodeNotes: parsed.nodeNotes && typeof parsed.nodeNotes === 'object' ? parsed.nodeNotes : {},
-      teamToolOverrides:
-        parsed.teamToolOverrides && typeof parsed.teamToolOverrides === 'object'
-          ? parsed.teamToolOverrides
-          : {},
-      collapsedPhases: Array.isArray(parsed.collapsedPhases) ? parsed.collapsedPhases : [],
-    };
+    const parsed: unknown = JSON.parse(raw);
+    return sanitizePrefs(parsed, DEFAULT_PREFS);
   } catch {
     return DEFAULT_PREFS;
   }
@@ -60,4 +49,16 @@ export function savePrefs(prefs: PersistedPrefs): void {
   } catch {
     // Ignore storage quota or private-mode errors safely.
   }
+}
+
+/** Safe blob download that appends to DOM and defers object URL revocation for Safari/Firefox. */
+export function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

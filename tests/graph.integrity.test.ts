@@ -22,6 +22,9 @@ import {
 } from '../src/data';
 import { computeGraphLayout } from '../src/lib/layout';
 import { buildPosterSvg } from '../src/lib/exportPoster';
+import { sanitizePrefs } from '../src/lib/sanitizePrefs';
+import { DEFAULT_PREFS } from '../src/lib/storage';
+import { getStandupScript } from '../src/data';
 
 function walkFiles(dir: string, out: string[] = []): string[] {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -125,6 +128,58 @@ describe('ShipTree Knowledge Graph Integrity', () => {
         expect(NODE_MAP[step.nodeId], `packet ${trace.id} -> ${step.nodeId}`).toBeDefined();
       }
     }
+  });
+
+  it('produces zero overlapping node cards across horizontal, vertical, pyramid, and radial layouts', () => {
+    const scenarios: Array<['horizontal' | 'vertical' | 'pyramid' | 'radial', 'strategy' | 'cicd' | 'collab' | 'ai' | null]> = [
+      ['horizontal', null],
+      ['vertical', null],
+      ['pyramid', null],
+      ['radial', null],
+      ['radial', 'strategy'],
+      ['radial', 'cicd'],
+      ['radial', 'collab'],
+      ['radial', 'ai'],
+    ];
+    for (const [style, focusedSector] of scenarios) {
+      const layout = computeGraphLayout([], style, { focusedSector });
+      for (let i = 0; i < layout.nodes.length; i++) {
+        const a = layout.nodes[i];
+        for (let j = i + 1; j < layout.nodes.length; j++) {
+          const b = layout.nodes[j];
+          const overlap =
+            a.x < b.x + b.width &&
+            a.x + a.width > b.x &&
+            a.y < b.y + b.height &&
+            a.y + a.height > b.y;
+          expect(overlap, `${style}/${focusedSector ?? 'all'} overlap ${a.node.id} x ${b.node.id}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('sanitizes untrusted JSON prefs strictly against prototype pollution and invalid enums', () => {
+    const malicious = JSON.parse(
+      '{"caseStudy":"constructor","roleTrack":"bogus","companySize":"gigantic","langMode":"klingon","theme":"neon","quizBestStreak":"NaN","quizAnswered":-5,"learnedIds":["strat-prd","fake-node","strat-prd",42],"nodeNotes":{"__proto__":"bad","strat-prd":"ok","fake-id":"drop"},"teamToolOverrides":["not-an-object"]}'
+    );
+    const cleaned = sanitizePrefs(malicious, DEFAULT_PREFS);
+    expect(cleaned.caseStudy).toBe('none');
+    expect(cleaned.roleTrack).toBe('all');
+    expect(cleaned.companySize).toBe('all');
+    expect(cleaned.langMode).toBe('en');
+    expect(cleaned.theme).toBe('dark');
+    expect(cleaned.quizBestStreak).toBe(0);
+    expect(cleaned.quizAnswered).toBe(0);
+    expect(cleaned.learnedIds).toEqual(['strat-prd']);
+    expect(cleaned.nodeNotes).toEqual({ 'strat-prd': 'ok' });
+    expect(cleaned.teamToolOverrides).toEqual({});
+    expect(sanitizePrefs(['array'], DEFAULT_PREFS)).toEqual(DEFAULT_PREFS);
+    expect(sanitizePrefs('string', DEFAULT_PREFS)).toEqual(DEFAULT_PREFS);
+  });
+
+  it('preserves leading uppercase acronyms in standup/interview scripts', () => {
+    const sqlNode = NODE_MAP['cicd-integration'];
+    expect(getStandupScript(sqlNode).interview).not.toContain('sQL');
   });
 
   it('references valid node IDs in role tracks and case studies and builds A0 SVG posters', () => {

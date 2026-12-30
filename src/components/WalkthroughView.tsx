@@ -58,16 +58,31 @@ export function WalkthroughView({ onOpenNodeInGraph, companySize }: WalkthroughV
           </span>
         </div>
 
-        <div className="geist-scroll mt-5 flex items-center gap-1.5 overflow-x-auto pb-2" role="tablist" aria-label="Walkthrough steps">
+        <div
+          className="geist-scroll mt-5 flex items-center gap-1.5 overflow-x-auto pb-2"
+          role="tablist"
+          aria-label="Walkthrough steps"
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowRight') {
+              e.preventDefault();
+              setStepIdx((i) => (i + 1) % WALKTHROUGH.length);
+            } else if (e.key === 'ArrowLeft') {
+              e.preventDefault();
+              setStepIdx((i) => (i - 1 + WALKTHROUGH.length) % WALKTHROUGH.length);
+            }
+          }}
+        >
           {WALKTHROUGH.map((s, idx) => {
             const active = idx === stepIdx;
             const past = idx < stepIdx;
             return (
               <button
                 key={s.step}
+                id={`wt-tab-${s.step}`}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                aria-controls={`wt-panel-${s.step}`}
                 onClick={() => setStepIdx(idx)}
                 className={`font-mono-tabular flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors ${
                   active
@@ -91,6 +106,9 @@ export function WalkthroughView({ onOpenNodeInGraph, companySize }: WalkthroughV
         <AnimatePresence mode="wait">
           <motion.article
             key={current.step}
+            id={`wt-panel-${current.step}`}
+            role="tabpanel"
+            aria-labelledby={`wt-tab-${current.step}`}
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}

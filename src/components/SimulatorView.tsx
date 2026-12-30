@@ -19,7 +19,7 @@ import { GitCliLab } from './labs/GitCliLab';
 import { SloCalculatorLab } from './labs/SloCalculatorLab';
 import { PostMortemLab } from './labs/PostMortemLab';
 import { PipelineBuilderLab } from './labs/PipelineBuilderLab';
-import { SIZE_META } from '../data';
+import { NODE_MAP, SIZE_META, getSizeVerdict } from '../data';
 import type { CompanySize } from '../types/production';
 
 interface SimulatorViewProps {
@@ -35,17 +35,17 @@ interface PipelineStage {
   failLog?: string;
 }
 
-const STAGE_SIZE_REQ: Record<string, CompanySize[]> = {
-  install: ['startup', 'scaleup', 'enterprise'],
-  lint: ['startup', 'scaleup', 'enterprise'],
-  unit: ['startup', 'scaleup', 'enterprise'],
-  intg: ['scaleup', 'enterprise'],
-  sast: ['startup', 'scaleup', 'enterprise'],
-  build: ['scaleup', 'enterprise'],
-  preview: ['startup', 'scaleup', 'enterprise'],
-  e2e: ['scaleup', 'enterprise'],
-  canary: ['scaleup', 'enterprise'],
-  prod: ['startup', 'scaleup', 'enterprise'],
+const STAGE_NODE_MAP: Record<string, string> = {
+  install: 'cicd-install',
+  lint: 'cicd-lint-type',
+  unit: 'cicd-unit',
+  intg: 'cicd-integration',
+  sast: 'cicd-sast',
+  build: 'cicd-build',
+  preview: 'cicd-preview',
+  e2e: 'cicd-e2e',
+  canary: 'cicd-canary',
+  prod: 'cicd-bluegreen',
 };
 
 const PIPELINE_STAGES: PipelineStage[] = [
@@ -89,7 +89,13 @@ interface IncidentScenario {
   id: string;
   label: string;
   initialImpact: number;
-  steps: Array<{ prompt: string; log: string; choices: IncidentChoice[] }>;
+  steps: Array<{
+    prompt: string;
+    log: string;
+    badBranchPrompt?: string;
+    badBranchLog?: string;
+    choices: IncidentChoice[];
+  }>;
 }
 
 const INCIDENT_SCENARIOS: IncidentScenario[] = [
@@ -110,8 +116,10 @@ const INCIDENT_SCENARIOS: IncidentScenario[] = [
       {
         prompt: '14:15 UTC: 5xx rate returned to 0.02%. Next step?',
         log: '[METRICS] 5xx: 0.02% · p99: 151ms · Pending comms & follow-up',
+        badBranchPrompt: 'Outage escalated! Error impact is still high. How do you stabilize and wrap up?',
+        badBranchLog: '[ALERT SEV-1] Regression still active · Immediate mitigation & post-mortem required',
         choices: [
-          { id: 'verify-comms', label: 'Post Statuspage update, monitor 15m green, schedule blameless post-mortem', outcome: 'good', response: 'Clean recovery! MTTR = 18m and CI guardrail ticket created.', nextImpact: 0.0, minutesAdded: 15, resolved: true },
+          { id: 'verify-comms', label: 'Roll back cleanly, post Statuspage update, monitor 15m green & schedule blameless post-mortem', outcome: 'good', response: 'Recovered safely and scheduled a blameless post-mortem with a CI guardrail ticket.', nextImpact: 0.0, minutesAdded: 15, resolved: true },
           { id: 'blame-junior', label: 'Close quietly and DM author to "be more careful next time"', outcome: 'bad', response: 'Without systemic guardrails, the exact outage will recur next month.', nextImpact: 2.0, minutesAdded: 45, resolved: true },
         ],
       },
@@ -133,8 +141,10 @@ const INCIDENT_SCENARIOS: IncidentScenario[] = [
       {
         prompt: '09:10 UTC: Traffic stabilized. How do we stop this forever?',
         log: '[METRICS] Connections: 28/100 · Queue shedding active',
+        badBranchPrompt: 'Restart triggered a thundering herd! Connections are pinned at 100/100 again. Next move?',
+        badBranchLog: '[ALERT SEV-1] pg_stat_activity active=100 · Shed load and add PgBouncer NOW',
         choices: [
-          { id: 'fix-perm', label: 'Enforce pooler + statement_timeout + load test in CI + post-mortem', outcome: 'good', response: 'Resolved safely! Future spikes scale cleanly without melting Postgres.', nextImpact: 0.0, minutesAdded: 12, resolved: true },
+          { id: 'fix-perm', label: 'Shed traffic, enforce PgBouncer + statement_timeout + load test in CI + post-mortem', outcome: 'good', response: 'Recovered safely! Future spikes scale cleanly without melting Postgres.', nextImpact: 0.0, minutesAdded: 12, resolved: true },
           { id: 'bump-10k', label: 'Just bump max_connections to 5,000 and call it done', outcome: 'bad', response: 'Huge raw connection counts starve RAM and crash Postgres under burst load.', nextImpact: 9.0, minutesAdded: 35, resolved: true },
         ],
       },
@@ -156,8 +166,11 @@ const INCIDENT_SCENARIOS: IncidentScenario[] = [
       {
         prompt: '16:45 UTC: Memory healthy. Permanent prevention?',
         log: '[METRICS] Redis RAM: 38% · Evictions: 0/min',
+        badBranchPrompt: 'FLUSHALL cleared active sessions and locks! Pick the real permanent fix.',
+        badBranchLog: '[ALERT SEV-1] Global auth storm · Session & idempotency stores MUST be isolated',
         choices: [
-          { id: 'guard', label: 'Isolate cache vs lock Redis + lint rule requiring TTL on redis.set()', outcome: 'good', response: 'Zero future lock evictions! Solid architectural separation.', nextImpact: 0.0, minutesAdded: 10, resolved: true },
+          { id: 'guard', label: 'Isolate cache vs lock Redis + lint rule requiring TTL on redis.set()', outcome: 'good', response: 'Recovered and separated critical lock storage from evictable cache.', nextImpact: 0.0, minutesAdded: 10, resolved: true },
+          { id: 'disable-redis', label: 'Disable caching forever and hit Postgres directly for every request', outcome: 'bad', response: 'Dropping Redis altogether risks saturating primary Postgres under peak load.', nextImpact: 8.5, minutesAdded: 30, resolved: true },
         ],
       },
     ],
@@ -178,8 +191,11 @@ const INCIDENT_SCENARIOS: IncidentScenario[] = [
       {
         prompt: '11:29 UTC: Proxy healthy. Next migration rule?',
         log: '[METRICS] Global 200 OK: 99.97% · Legacy LB proxying cleanly',
+        badBranchPrompt: 'Deleted LB is causing hard connection errors worldwide! How do you recover and prevent?',
+        badBranchLog: '[ALERT SEV-1] Old IP refusing connections · Restore proxy & lower DNS TTL pre-migration',
         choices: [
-          { id: 'ttl-runbook', label: 'Update IaC cutover runbook: lower TTL to 60s 48 hours BEFORE any DNS move', outcome: 'good', response: 'Runbook hardened! Future migrations flip cleanly in under 2 minutes.', nextImpact: 0.0, minutesAdded: 10, resolved: true },
+          { id: 'ttl-runbook', label: 'Restore legacy LB proxy + update IaC runbook to lower TTL to 60s 48h beforehand', outcome: 'good', response: 'Runbook hardened! Future migrations flip cleanly in under 2 minutes.', nextImpact: 0.0, minutesAdded: 10, resolved: true },
+          { id: 'wait-24h', label: 'Tell customers to reboot their routers and wait 24 hours', outcome: 'bad', response: 'Customers abandon checkout during a preventable 24-hour outage.', nextImpact: 38.0, minutesAdded: 60, resolved: true },
         ],
       },
     ],
@@ -340,6 +356,7 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
               <button
                 key={id}
                 type="button"
+                aria-pressed={mode === id}
                 onClick={() => setMode(id)}
                 className={`relative whitespace-nowrap rounded-[5px] px-2.5 py-1.5 text-[11.5px] font-medium transition-colors ${
                   mode === id ? 'text-[var(--cta-text)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -418,7 +435,7 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
                   return (
                     <li
                       key={stage.id}
-                      className={`flex items-center justify-between rounded-md border px-3 py-2 text-[12px] transition-colors ${
+                      className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2 text-[12px] transition-colors ${
                         st === 'running'
                           ? 'border-[var(--text-primary)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
                           : st === 'failed' || st === 'rolledback'
@@ -428,20 +445,23 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
                               : 'border-[var(--border-subtle)] bg-[var(--bg-panel)] text-[var(--text-secondary)]'
                       }`}
                     >
-                      <span className="flex items-center gap-2">
-                        <span className="font-mono-tabular text-[10px] text-[var(--text-muted)]">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <span className="font-mono-tabular shrink-0 text-[10px] text-[var(--text-muted)]">
                           {String(i + 1).padStart(2, '0')}
                         </span>
-                        <span className="font-medium">{stage.label}</span>
-                        {companySize !== 'all' && (
-                          <span className="rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5 font-mono text-[8.5px] uppercase text-[var(--text-muted)]">
-                            {STAGE_SIZE_REQ[stage.id]?.includes(companySize) ? 'REQ' : 'OPT'}
-                          </span>
-                        )}
+                        <span className="truncate font-medium">{stage.label}</span>
+                        {companySize !== 'all' && STAGE_NODE_MAP[stage.id] && NODE_MAP[STAGE_NODE_MAP[stage.id]] && (() => {
+                          const v = getSizeVerdict(NODE_MAP[STAGE_NODE_MAP[stage.id]], companySize);
+                          return (
+                            <span className="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1 py-0.5 font-mono text-[8.5px] uppercase text-[var(--text-muted)]">
+                              {v === 'required' ? 'REQ' : v === 'recommended' ? 'REC' : 'OPT'}
+                            </span>
+                          );
+                        })()}
                       </span>
 
-                      <span className="font-mono flex items-center gap-1.5 text-[10.5px] uppercase">
-                        {st === 'running' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                      <span className="font-mono flex shrink-0 items-center gap-1.5 text-[10.5px] uppercase">
+                        {st === 'running' && <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
                         {st === 'passed' && <CheckCircle2 className="h-3.5 w-3.5 text-[var(--status-ok-text)] semantic-dot" aria-hidden="true" />}
                         {(st === 'failed' || st === 'rolledback') && <XCircle className="h-3.5 w-3.5 text-[var(--status-err-text)] semantic-dot" aria-hidden="true" />}
                         {st === 'idle' && <Clock className="h-3.5 w-3.5 text-[var(--text-muted)]" aria-hidden="true" />}
@@ -508,6 +528,7 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
                 <button
                   key={sc.id}
                   type="button"
+                  aria-pressed={scenarioIdx === i}
                   onClick={() => switchScenario(i)}
                   className={`rounded-full px-3 py-1.5 text-[11.5px] font-medium transition-colors ${
                     scenarioIdx === i
@@ -535,13 +556,20 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
                 <div className="font-mono text-[10px] uppercase tracking-wider text-[var(--text-muted)]">Incident Status</div>
                 <div className="mt-1 flex items-center gap-2 text-lg font-semibold text-[var(--text-primary)]">
                   {incDone ? (
-                    <>
-                      <CheckCircle2 className="h-5 w-5 text-[var(--status-ok-text)] semantic-dot" aria-hidden="true" />
-                      Resolved
-                    </>
+                    incImpact > 0 || incHistory[incHistory.length - 1]?.outcome === 'bad' ? (
+                      <>
+                        <ShieldAlert className="h-5 w-5 text-[var(--status-warn-text)] semantic-dot" aria-hidden="true" />
+                        Caveats ({incImpact.toFixed(1)}% impact)
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-5 w-5 text-[var(--status-ok-text)] semantic-dot" aria-hidden="true" />
+                        Resolved
+                      </>
+                    )
                   ) : (
                     <>
-                      <Siren className="h-5 w-5 text-[#ef4444] semantic-dot" aria-hidden="true" />
+                      <Siren className="h-5 w-5 text-[var(--status-err-text)] semantic-dot" aria-hidden="true" />
                       SEV-1 Active
                     </>
                   )}
@@ -571,9 +599,15 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
               <div className="rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-5">
                 <div className="flex items-center gap-2 font-mono text-[11px] text-[var(--status-err-text)] semantic-dot">
                   <ShieldAlert className="h-4 w-4" aria-hidden="true" />
-                  {scenario.steps[incStep].log}
+                  {incHistory[incHistory.length - 1]?.outcome === 'bad' && scenario.steps[incStep].badBranchLog
+                    ? scenario.steps[incStep].badBranchLog
+                    : scenario.steps[incStep].log}
                 </div>
-                <h3 className="mt-3 text-[16px] font-semibold text-[var(--text-primary)]">{scenario.steps[incStep].prompt}</h3>
+                <h3 className="mt-3 text-[16px] font-semibold text-[var(--text-primary)]">
+                  {incHistory[incHistory.length - 1]?.outcome === 'bad' && scenario.steps[incStep].badBranchPrompt
+                    ? scenario.steps[incStep].badBranchPrompt
+                    : scenario.steps[incStep].prompt}
+                </h3>
                 <div className="mt-4 grid grid-cols-1 gap-2.5">
                   {scenario.steps[incStep].choices.map((c) => (
                     <button

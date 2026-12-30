@@ -21,7 +21,7 @@ const EXPAND_CONTRACT: MigrationPhase[] = [
     v1Pods: 'Reads/writes "name" (100% healthy)',
     v2Pods: 'Not deployed yet',
     safe: true,
-    summary: 'Add the new column as nullable with zero table locks. Existing v1 pods ignore it safely.',
+    summary: 'Add the new column as nullable with no long table rewrite lock (only a brief metadata lock). Existing v1 pods ignore it safely.',
     sql: 'ALTER TABLE users ADD COLUMN full_name TEXT NULL;',
   },
   {
@@ -31,8 +31,8 @@ const EXPAND_CONTRACT: MigrationPhase[] = [
     v1Pods: 'Draining: writes "name" only',
     v2Pods: 'Rolling in: writes BOTH "name" & "full_name"',
     safe: true,
-    summary: 'During rolling deploy, old v1 and new v2 pods coexist seamlessly with zero 500 errors.',
-    sql: 'UPDATE users SET name = $1, full_name = $1 WHERE id = $2;',
+    summary: 'During rolling deploy, old v1 and new v2 pods coexist seamlessly with zero 500 errors. Write both columns on INSERT and UPDATE.',
+    sql: `INSERT INTO users (name, full_name) VALUES ($1, $1);\nUPDATE users SET name = $1, full_name = $1 WHERE id = $2;`,
   },
   {
     step: '03',
@@ -42,7 +42,7 @@ const EXPAND_CONTRACT: MigrationPhase[] = [
     v2Pods: '100% traffic writing both columns',
     safe: true,
     summary: 'Backfill old rows in throttled 1,000-row chunks so replica lag stays flat and live writes never stall.',
-    sql: 'UPDATE users SET full_name = name WHERE full_name IS NULL LIMIT 1000;',
+    sql: `UPDATE users SET full_name = name\nWHERE id IN (SELECT id FROM users WHERE full_name IS NULL LIMIT 1000);`,
   },
   {
     step: '04',
@@ -61,8 +61,8 @@ const EXPAND_CONTRACT: MigrationPhase[] = [
     v1Pods: '0%',
     v2Pods: '100% healthy on clean schema',
     safe: true,
-    summary: 'Only after confirming zero code reads "name", safely drop the legacy column and enforce NOT NULL.',
-    sql: 'ALTER TABLE users DROP COLUMN name;',
+    summary: 'After verifying zero reads of "name", validate NOT NULL without blocking writes, then drop the legacy column.',
+    sql: `ALTER TABLE users ADD CONSTRAINT full_name_not_null CHECK (full_name IS NOT NULL) NOT VALID;\nALTER TABLE users VALIDATE CONSTRAINT full_name_not_null;\nALTER TABLE users ALTER COLUMN full_name SET NOT NULL;\nALTER TABLE users DROP COLUMN name;`,
   },
 ];
 
@@ -91,6 +91,7 @@ export function DbMigrationLab() {
             <button
               key={p.step}
               type="button"
+              aria-pressed={!naiveMode && idx === i}
               onClick={() => {
                 setNaiveMode(false);
                 setIdx(i);
@@ -108,6 +109,7 @@ export function DbMigrationLab() {
 
         <button
           type="button"
+          aria-pressed={naiveMode}
           onClick={() => setNaiveMode((v) => !v)}
           className={`rounded-md border px-3 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
             naiveMode

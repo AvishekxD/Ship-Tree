@@ -23,12 +23,20 @@ function getRoleStatus(roleId: string, size: CompanySize): string | null {
 const STARTUP_TEAM_MAP: Record<string, string> = {
   pm: 'Founder/PM',
   des: 'Contract/UX',
-  fe: 'Full-Stack',
-  be: 'Full-Stack',
-  qa: 'Devs',
+  fe: 'Full-Stack (FE)',
+  be: 'Full-Stack (BE)',
+  qa: 'Devs (QA)',
   plat: 'Devs/PaaS',
-  sec: 'Devs',
+  sec: 'Devs (Sec)',
   em: 'Founder',
+};
+
+const RACI_MEANING: Record<RaciCode, string> = {
+  R: 'Responsible (does work)',
+  A: 'Accountable (final sign-off)',
+  C: 'Consulted (two-way input)',
+  I: 'Informed (one-way update)',
+  '-': 'Not directly involved',
 };
 
 const RACI_STYLE: Record<RaciCode, string> = {
@@ -91,6 +99,7 @@ export function MatrixView({ onOpenNodeInGraph, companySize }: MatrixViewProps) 
               <button
                 key={id}
                 type="button"
+                aria-pressed={subTab === id}
                 onClick={() => setSubTab(id)}
                 className={`relative rounded-[5px] px-3 py-1.5 text-[12px] font-medium transition-colors ${
                   subTab === id ? 'text-[var(--cta-text)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -117,6 +126,7 @@ export function MatrixView({ onOpenNodeInGraph, companySize }: MatrixViewProps) 
                 <button
                   key={d}
                   type="button"
+                  aria-pressed={deptFilter === d}
                   onClick={() => setDeptFilter(d)}
                   className={`rounded-full px-3 py-1 text-[11.5px] font-medium transition-colors ${
                     deptFilter === d
@@ -216,14 +226,15 @@ export function MatrixView({ onOpenNodeInGraph, companySize }: MatrixViewProps) 
               <span className="inline-flex items-center gap-1.5"><span className={`inline-flex h-5 w-5 items-center justify-center rounded border text-[10px] ${RACI_STYLE.A}`}>A</span> Accountable (owns final sign-off)</span>
               <span className="inline-flex items-center gap-1.5"><span className={`inline-flex h-5 w-5 items-center justify-center rounded border text-[10px] ${RACI_STYLE.C}`}>C</span> Consulted (two-way input)</span>
               <span className="inline-flex items-center gap-1.5"><span className={`inline-flex h-5 w-5 items-center justify-center rounded border text-[10px] ${RACI_STYLE.I}`}>I</span> Informed (one-way update)</span>
+              <span className="inline-flex items-center gap-1.5"><span className={`inline-flex h-5 w-5 items-center justify-center rounded border border-[var(--border-subtle)] text-[10px] ${RACI_STYLE['-']}`}>-</span> Not involved</span>
             </div>
 
             <div className="geist-scroll overflow-x-auto rounded-lg border border-[var(--border-grid)]">
-              <table className="w-full min-w-[780px] border-collapse text-left text-[12px]">
+              <table className="w-full min-w-[820px] border-collapse text-left text-[12px]">
                 <caption className="visually-hidden">Cross-team RACI responsibility matrix across 15 production activities</caption>
                 <thead className="bg-[var(--bg-column-head)]">
                   <tr>
-                    <th scope="col" className="border-b border-r border-[var(--border-grid)] px-3.5 py-2.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
+                    <th scope="col" className="sticky left-0 z-10 border-b border-r border-[var(--border-grid)] bg-[var(--bg-column-head)] px-3.5 py-2.5 font-mono text-[10px] uppercase tracking-wider text-[var(--text-secondary)]">
                       Activity (click to inspect)
                     </th>
                     {RACI_TEAMS.map((t) => (
@@ -238,7 +249,7 @@ export function MatrixView({ onOpenNodeInGraph, companySize }: MatrixViewProps) 
                     const phase = PHASE_MAP[row.phaseId];
                     return (
                       <tr key={row.activity} className="border-b border-[var(--border-subtle)] bg-[var(--bg-node)] hover:bg-[var(--bg-elevated)]">
-                        <th scope="row" className="border-r border-[var(--border-subtle)] px-3.5 py-2.5 font-normal">
+                        <th scope="row" className="sticky left-0 z-10 border-r border-[var(--border-subtle)] bg-[var(--bg-node)] px-3.5 py-2.5 font-normal">
                           <button type="button" onClick={() => onOpenNodeInGraph(row.nodeId)} className="group flex flex-col text-left">
                             <span className="flex items-center gap-2 font-medium text-[var(--text-primary)] group-hover:underline">
                               <span className="semantic-dot h-2 w-2 shrink-0 rounded-[2px]" style={{ backgroundColor: phase.accent }} aria-hidden="true" />
@@ -251,8 +262,12 @@ export function MatrixView({ onOpenNodeInGraph, companySize }: MatrixViewProps) 
                           const code = row.scores[team.id] ?? '-';
                           return (
                             <td key={team.id} className="px-2 py-2.5 text-center">
-                              <span className={`font-mono-tabular inline-flex h-6 w-6 items-center justify-center rounded border text-[11px] ${RACI_STYLE[code]}`}>
-                                {code}
+                              <span
+                                title={`${team.label}: ${RACI_MEANING[code]}`}
+                                className={`font-mono-tabular inline-flex h-6 w-6 items-center justify-center rounded border text-[11px] ${RACI_STYLE[code]}`}
+                              >
+                                <span aria-hidden="true">{code}</span>
+                                <span className="visually-hidden">{team.label}: {RACI_MEANING[code]}</span>
                               </span>
                             </td>
                           );
@@ -284,8 +299,10 @@ export function MatrixView({ onOpenNodeInGraph, companySize }: MatrixViewProps) 
                   return (
                     <li
                       key={step.level}
-                      className={`flex items-start gap-3 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 ${
-                        activeAtSize ? '' : 'opacity-45'
+                      className={`flex items-start gap-3 rounded-md border p-3 ${
+                        activeAtSize
+                          ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)]'
+                          : 'border-dashed border-[var(--border-grid)] bg-[var(--bg-node)]'
                       }`}
                     >
                       <span className="font-mono-tabular flex h-9 w-12 shrink-0 items-center justify-center rounded border border-[var(--border-grid)] bg-[var(--bg-node)] text-[11px] font-semibold text-[var(--text-primary)]">
@@ -293,8 +310,8 @@ export function MatrixView({ onOpenNodeInGraph, companySize }: MatrixViewProps) 
                       </span>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[13px] font-semibold text-[var(--text-primary)]">{step.title}</span>
-                          <span className="font-mono text-[10px] text-[var(--text-muted)]">
+                          <span className={`text-[13px] font-semibold ${activeAtSize ? 'text-[var(--text-primary)]' : 'text-[var(--text-secondary)]'}`}>{step.title}</span>
+                          <span className="font-mono rounded border border-[var(--border-subtle)] bg-[var(--bg-panel)] px-1.5 py-0.5 text-[10px] text-[var(--text-secondary)]">
                             {!activeAtSize ? 'Later stage' : step.autonomy}
                           </span>
                         </div>

@@ -31,9 +31,13 @@ export function getBlastRadius(node: ProductionNode): BlastRadius {
 /** Concise 2-line standup & interview confidence script generated accurately per node. */
 export function getStandupScript(node: ProductionNode): { standup: string; interview: string } {
   const firstTool = node.tools[0] ?? 'our standard tooling';
+  const rawWhy = node.whyItMatters.trim().replace(/\.$/, '');
+  const whyClause = /^[A-Z][a-z]/.test(rawWhy)
+    ? `${rawWhy.charAt(0).toLowerCase()}${rawWhy.slice(1)}`
+    : rawWhy;
   return {
     standup: `"I finished the ${node.title.toLowerCase()} check in ${firstTool}. Next I am verifying edge cases before handing off downstream."`,
-    interview: `"We use ${node.title} so ${node.whyItMatters.charAt(0).toLowerCase()}${node.whyItMatters.slice(1).replace(/\.$/, '')}. For example, we rely on ${node.tools.slice(0, 2).join(' and ')}."`,
+    interview: `"We use ${node.title} so ${whyClause}. For example, we rely on ${node.tools.slice(0, 2).join(' and ')}."`,
   };
 }
 

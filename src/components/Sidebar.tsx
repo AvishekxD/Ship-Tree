@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Search,
@@ -62,7 +62,7 @@ interface SidebarProps {
   onExpandAllPhases: () => void;
   onCollapseAllPhases: () => void;
   onResetCamera: () => void;
-  onCopyShareLink: () => void;
+  onCopyShareLink: () => Promise<boolean>;
   onOpenView: (v: ViewId) => void;
   activeView: ViewId;
 }
@@ -122,8 +122,15 @@ export function Sidebar({
   const [filter, setFilter] = useState('');
   const [treeFilter, setTreeFilter] = useState<TreeFilter>('all');
   const [copiedLink, setCopiedLink] = useState(false);
+  const copyTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const t = I18N[langMode];
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
   const [expandedPhases, setExpandedPhases] = useState<Set<PhaseId>>(
     () => new Set(['strategy', 'git', 'review', 'cicd', 'ai'])
   );
@@ -158,19 +165,28 @@ export function Sidebar({
     }).filter((item) => (!normalizedFilter && treeFilter === 'all') || item.nodes.length > 0);
   }, [normalizedFilter, fresherOnly, treeFilter, bookmarkedSet, learnedSet]);
 
-  const progressPct = totalNodes > 0 ? Math.round((learnedSet.size / totalNodes) * 100) : 0;
+  const progressPct = totalNodes > 0 ? Math.min(100, Math.round((learnedSet.size / totalNodes) * 100)) : 0;
 
-  const handleShare = () => {
-    onCopyShareLink();
+  const handleShare = async () => {
+    const ok = await onCopyShareLink();
+    if (!ok) return;
     setCopiedLink(true);
-    window.setTimeout(() => setCopiedLink(false), 1600);
+    if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = window.setTimeout(() => setCopiedLink(false), 1600);
   };
 
   return (
     <AnimatePresence initial={false}>
       {open && (
-        <motion.aside
-          key="command-sidebar"
+        <>
+          <button
+            type="button"
+            aria-label="Close sidebar overlay"
+            onClick={onCloseMobile}
+            className="fixed inset-0 z-30 bg-black/50 lg:hidden"
+          />
+          <motion.aside
+            key="command-sidebar"
           aria-label="Command Tree Sidebar"
           initial={{ width: 0, opacity: 0 }}
           animate={{ width: 288, opacity: 1 }}
@@ -867,6 +883,7 @@ export function Sidebar({
             </div>
           </div>
         </motion.aside>
+        </>
       )}
     </AnimatePresence>
   );

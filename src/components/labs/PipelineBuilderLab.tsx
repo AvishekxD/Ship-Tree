@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUp, ArrowDown, CheckCircle2, RotateCcw, GripVertical } from 'lucide-react';
+import { ArrowUp, ArrowDown, CheckCircle2, XCircle, RotateCcw, GripVertical } from 'lucide-react';
 
 const CORRECT_ORDER = [
   'PRD & Scope',
@@ -26,6 +26,18 @@ const INITIAL_SCRAMBLED = [
   'Staging Deploy',
   'SAST & Secrets',
 ];
+
+function shuffleStages(list: string[]): string[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  if (out.every((item, idx) => item === CORRECT_ORDER[idx])) {
+    [out[0], out[1]] = [out[1], out[0]];
+  }
+  return out;
+}
 
 export function PipelineBuilderLab() {
   const [items, setItems] = useState<string[]>(INITIAL_SCRAMBLED);
@@ -69,7 +81,7 @@ export function PipelineBuilderLab() {
           <button
             type="button"
             onClick={() => {
-              setItems(INITIAL_SCRAMBLED);
+              setItems((cur) => shuffleStages(cur));
               setChecked(false);
             }}
             className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border-grid)] bg-[var(--bg-surface)] px-3 py-2 text-[12px] text-[var(--text-secondary)]"
@@ -91,7 +103,9 @@ export function PipelineBuilderLab() {
       </div>
 
       {checked && (
-        <div className={`rounded-md border px-4 py-2.5 text-[12.5px] font-medium ${
+        <div
+          aria-live="polite"
+          className={`rounded-md border px-4 py-2.5 text-[12.5px] font-medium ${
           correctCount === CORRECT_ORDER.length
             ? 'border-[var(--status-ok-border)] bg-[var(--status-ok-bg)] text-[var(--status-ok-text)] semantic-dot'
             : 'border-[var(--border-grid)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
@@ -108,10 +122,18 @@ export function PipelineBuilderLab() {
             <li
               key={item}
               draggable
-              onDragStart={() => setDragIdx(idx)}
+              onDragStart={(e) => {
+                e.dataTransfer.setData('text/plain', String(idx));
+                e.dataTransfer.effectAllowed = 'move';
+                setDragIdx(idx);
+              }}
+              onDragEnd={() => setDragIdx(null)}
               onDragOver={(e) => e.preventDefault()}
-              onDrop={() => {
-                if (dragIdx !== null) move(dragIdx, idx);
+              onDrop={(e) => {
+                e.preventDefault();
+                const parsed = Number.parseInt(e.dataTransfer.getData('text/plain'), 10);
+                const from = Number.isFinite(parsed) ? parsed : dragIdx;
+                if (from !== null) move(from, idx);
                 setDragIdx(null);
               }}
               className={`flex items-center justify-between gap-2 rounded-md border px-3 py-2.5 transition-colors ${
@@ -128,6 +150,18 @@ export function PipelineBuilderLab() {
                   {String(idx + 1).padStart(2, '0')}
                 </span>
                 <span className="text-[12.5px] font-medium text-[var(--text-primary)]">{item}</span>
+                {isRight && (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--status-ok-text)] semantic-dot" aria-hidden="true" />
+                    <span className="visually-hidden">Correct position</span>
+                  </>
+                )}
+                {isWrong && (
+                  <>
+                    <XCircle className="h-3.5 w-3.5 shrink-0 text-[var(--status-err-text)] semantic-dot" aria-hidden="true" />
+                    <span className="visually-hidden">Wrong position</span>
+                  </>
+                )}
               </div>
               <div className="flex items-center gap-1">
                 <button

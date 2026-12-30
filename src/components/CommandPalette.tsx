@@ -66,6 +66,7 @@ export function CommandPalette({
 }: CommandPaletteProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<'All' | 'Nodes' | 'Roles' | 'Glossary' | 'Actions'>('All');
   const [activeIdx, setActiveIdx] = useState(0);
@@ -201,6 +202,11 @@ export function CommandPalette({
     dialogRef.current?.close();
   };
 
+  useEffect(() => {
+    if (!open) return;
+    itemRefs.current[activeIdx]?.scrollIntoView({ block: 'nearest' });
+  }, [activeIdx, open]);
+
   return (
     <dialog
       ref={dialogRef}
@@ -305,6 +311,9 @@ export function CommandPalette({
               return (
                 <button
                   key={item.id}
+                  ref={(el) => {
+                    itemRefs.current[idx] = el;
+                  }}
                   type="button"
                   onMouseEnter={() => setActiveIdx(idx)}
                   onClick={() => execute(item)}

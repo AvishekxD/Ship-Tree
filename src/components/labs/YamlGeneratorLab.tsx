@@ -1,6 +1,7 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useRef, useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Copy, Check, Download } from 'lucide-react';
+import { downloadBlob } from '../../lib/storage';
 import type { CompanySize } from '../../types/production';
 
 type StackId = 'vite' | 'nextjs' | 'go' | 'python';
@@ -65,11 +66,18 @@ export function YamlGeneratorLab({ companySize = 'all' }: { companySize?: Compan
   const [enabled, setEnabled] = useState<Set<GateId>>(
     () => new Set(SIZE_GATES[companySize])
   );
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useState<'idle' | 'ok' | 'err'>('idle');
+  const timerRef = useRef<number | null>(null);
 
   useEffect(() => {
     setEnabled(new Set(SIZE_GATES[companySize]));
   }, [companySize]);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
 
   const toggleGate = (id: GateId) => {
     setEnabled((prev) => {
@@ -92,7 +100,7 @@ export function YamlGeneratorLab({ companySize = 'all' }: { companySize?: Compan
       ``,
       `concurrency:`,
       `  group: \${{ github.workflow }}-\${{ github.ref }}`,
-      `  cancel-in-progress: true`,
+      `  cancel-in-progress: \${{ github.event_name == 'pull_request' }}`,
       ``,
       `permissions:`,
       `  contents: read`,
@@ -122,15 +130,58 @@ export function YamlGeneratorLab({ companySize = 'all' }: { companySize?: Compan
     }
 
     if (enabled.has('sign')) {
-      blocks.push(``, `  build_and_sign:`, `    needs: [verify]`, `    runs-on: ubuntu-latest`, `    steps:`, `      - uses: actions/checkout@v4`, `      - uses: sigstore/cosign-installer@v3`, `      - run: docker build -t ghcr.io/org/app:\${{ github.sha }} .`, `      - run: cosign sign --yes ghcr.io/org/app:\${{ github.sha }}`);
+      blocks.push(
+        ``,
+        `  build_and_sign:`,
+        `    needs: [verify]`,
+        `    runs-on: ubuntu-latest`,
+        `    steps:`,
+        `      - uses: actions/checkout@v4`,
+        `      - uses: docker/login-action@v3`,
+        `        with:`,
+        `          registry: ghcr.io`,
+        `          username: \${{ github.actor }}`,
+        `          password: \${{ secrets.GITHUB_TOKEN }}`,
+        `      - uses: sigstore/cosign-installer@v3`,
+        `      - run: docker build -t ghcr.io/org/app:\${{ github.sha }} .`,
+        `      - run: docker push ghcr.io/org/app:\${{ github.sha }}`,
+        `      - run: cosign sign --yes ghcr.io/org/app:\${{ github.sha }}`
+      );
     }
 
     if (enabled.has('e2e')) {
-      blocks.push(``, `  e2e_smoke:`, `    needs: [verify]`, `    runs-on: ubuntu-latest`, `    steps:`, `      - uses: actions/checkout@v4`, `      - run: npx playwright install --with-deps chromium`, `      - run: npx playwright test --project=chromium`);
+      blocks.push(
+        ``,
+        `  e2e_smoke:`,
+        `    needs: [verify]`,
+        `    runs-on: ubuntu-latest`,
+        `    steps:`,
+        `      - uses: actions/checkout@v4`,
+        `      - uses: actions/setup-node@v4`,
+        `        with: { node-version: 22 }`,
+        `      - run: npm ci && npx playwright install --with-deps chromium`,
+        `      - run: BASE_URL=https://staging.example.com npx playwright test --project=chromium`
+      );
     }
 
     if (enabled.has('canary')) {
-      blocks.push(``, `  deploy_canary:`, `    if: github.ref == 'refs/heads/main'`, `    needs: [${['verify', enabled.has('sast') ? 'security_scan' : '', enabled.has('e2e') ? 'e2e_smoke' : ''].filter(Boolean).join(', ')}]`, `    environment: production`, `    runs-on: ubuntu-latest`, `    steps:`, `      - run: echo "Rollout 1% -> 10% -> 50% -> 100% with auto-rollback"`);
+      const deployNeeds = [
+        'verify',
+        enabled.has('sast') ? 'security_scan' : '',
+        enabled.has('sbom') ? 'sbom_and_cve' : '',
+        enabled.has('sign') ? 'build_and_sign' : '',
+        enabled.has('e2e') ? 'e2e_smoke' : '',
+      ].filter(Boolean);
+      blocks.push(
+        ``,
+        `  deploy_canary:`,
+        `    if: github.ref == 'refs/heads/main'`,
+        `    needs: [${deployNeeds.join(', ')}]`,
+        `    environment: production`,
+        `    runs-on: ubuntu-latest`,
+        `    steps:`,
+        `      - run: echo "Rollout 1% -> 10% -> 50% -> 100% with auto-rollback"`
+      );
     }
 
     return blocks.join('\n');
@@ -139,21 +190,17 @@ export function YamlGeneratorLab({ companySize = 'all' }: { companySize?: Compan
   const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(yaml);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
+      setCopied('ok');
     } catch {
-      // ignore
+      setCopied('err');
     }
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => setCopied('idle'), 1800);
   };
 
   const handleDownload = () => {
     const blob = new Blob([yaml], { type: 'text/yaml' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `ci-${stack}.yml`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlob(blob, `ci-${stack}.yml`);
   };
 
   return (
@@ -170,6 +217,7 @@ export function YamlGeneratorLab({ companySize = 'all' }: { companySize?: Compan
                 <button
                   key={s.id}
                   type="button"
+                  aria-pressed={active}
                   onClick={() => setStack(s.id)}
                   className={`relative rounded-md border px-3 py-2 text-[12px] font-medium transition-colors ${
                     active
@@ -245,8 +293,8 @@ export function YamlGeneratorLab({ companySize = 'all' }: { companySize?: Compan
               onClick={handleCopy}
               className="inline-flex items-center gap-1 rounded border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-[10.5px] text-[var(--text-primary)] hover:border-[var(--text-primary)]"
             >
-              {copied ? <Check className="h-3 w-3" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
-              {copied ? 'Copied' : 'Copy YAML'}
+              {copied === 'ok' ? <Check className="h-3 w-3" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
+              {copied === 'ok' ? 'Copied' : copied === 'err' ? 'Copy failed' : 'Copy YAML'}
             </button>
             <button
               type="button"

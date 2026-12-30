@@ -70,6 +70,17 @@ html[data-theme="dark"] {
   --status-err-text: #f87171;
   --status-warn-text: #f59e0b;
 
+  --blast-red: #f87171;
+  --blast-amber: #fbbf24;
+  --blast-orange: #fb923c;
+  --blast-sky: #38bdf8;
+  --blast-pink: #f472b6;
+  --branch-green: #22c55e;
+  --branch-amber: #eab308;
+  --branch-orange: #f97316;
+  --branch-purple: #c084fc;
+  --halo-ring: rgba(255, 255, 255, 0.28);
+
   --accent-saturation: 1;
 }
 
@@ -129,6 +140,17 @@ html[data-theme="light"] {
   --status-err-border: #fca5a5;
   --status-err-text: #b91c1c;
   --status-warn-text: #b45309;
+
+  --blast-red: #b91c1c;
+  --blast-amber: #a16207;
+  --blast-orange: #c2410c;
+  --blast-sky: #0369a1;
+  --blast-pink: #be185d;
+  --branch-green: #15803d;
+  --branch-amber: #a16207;
+  --branch-orange: #c2410c;
+  --branch-purple: #7e22ce;
+  --halo-ring: rgba(9, 9, 11, 0.2);
 }
 
 html[data-mono="true"] {
@@ -316,7 +338,8 @@ dialog.geist-dialog::backdrop {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .edge-dash-animate {
+  .edge-dash-animate,
+  .animate-spin {
     animation: none;
   }
 }

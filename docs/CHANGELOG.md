@@ -2,6 +2,14 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.7.1] - 2026-12-30
+
+### Fixed (Deep Bug Hunt)
+- Added `sanitizePrefs()` allowlist validation, `ErrorBoundary`, `vite:preloadError` reload, pre-paint theme script (no Light Mode FOUC), and safe `downloadBlob()`
+- Rebuilt radial placement to eliminate all node overlaps (enforced by Vitest), fixed focused sector anchoring, guide rings, pyramid collapsed heights, edge routing kinks, and A0 SVG poster export
+- Fixed Packet Trace zoom-hijack, cross-view camera focus queue, `ResizeObserver` culling, minimap clipping, TopBar responsiveness, `Escape` precedence, Vim shortcut guards, and Light Mode contrast tokens
+- Fixed `DbMigrationLab` Postgres SQL, `YamlGeneratorLab` GHCR/needs/concurrency, `QuizDeck` unique shuffled options & retry queue, `PrTrainerLab` contrast & diff scroll, `PipelineBuilderLab` Firefox DnD & mono icons, `PostMortemLab` word-boundary checks, `HttpTraceLab` idempotent Kafka skip, `SloCalculatorLab` precision, `GitCliLab` dynamic SVG & base tracking, `SimulatorView` branching crisis text, `MatrixView` Startup RACI headers, and `RichText` multi-term alias popovers
+
 ## [0.7.0] - 2026-12-30
 
 ### Added (Phase 4: Customization, Export & Scale)

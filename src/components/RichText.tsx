@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useId, useState } from 'react';
 import { GLOSSARY } from '../data';
 import type { GlossaryTerm } from '../types/production';
 
@@ -7,32 +7,81 @@ interface RichTextProps {
   enableGlossary?: boolean;
 }
 
-const TERM_LOOKUP: Array<{ regex: RegExp; term: GlossaryTerm }> = GLOSSARY
-  .filter((g) => g.term.length >= 3 && !g.term.includes('..') && !g.term.includes('/'))
-  .sort((a, b) => b.term.length - a.term.length)
-  .map((g) => {
-    const escaped = g.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    return { regex: new RegExp(`\\b(${escaped})\\b`, 'i'), term: g };
-  });
+interface TermEntry {
+  regex: RegExp;
+  term: GlossaryTerm;
+  key: string;
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+const TERM_LOOKUP: TermEntry[] = (() => {
+  const entries: Array<{ phrase: string; term: GlossaryTerm }> = [];
+  for (const g of GLOSSARY) {
+    if (g.term.includes('/')) {
+      for (const piece of g.term.split('/')) {
+        const clean = piece.trim();
+        if (clean.length >= 3) entries.push({ phrase: clean, term: g });
+      }
+    } else if (!g.term.includes('..') && g.term.length >= 3) {
+      entries.push({ phrase: g.term, term: g });
+      const parenMatch = g.term.match(/^([^(]+?)\s*\(([^)]+)\)$/);
+      if (parenMatch) {
+        const base = parenMatch[1].trim();
+        const acro = parenMatch[2].trim();
+        if (base.length >= 3) entries.push({ phrase: base, term: g });
+        if (acro.length >= 3) entries.push({ phrase: acro, term: g });
+      }
+    }
+  }
+  const seen = new Set<string>();
+  return entries
+    .sort((a, b) => b.phrase.length - a.phrase.length)
+    .filter((e) => {
+      const lower = e.phrase.toLowerCase();
+      if (seen.has(lower)) return false;
+      seen.add(lower);
+      return true;
+    })
+    .map((e) => ({
+      key: e.term.id,
+      term: e.term,
+      regex: new RegExp(`(?<![A-Za-z0-9])(${escapeRegExp(e.phrase)})(?![A-Za-z0-9])`, 'i'),
+    }));
+})();
 
 function JargonChip({ label, term }: { label: string; term: GlossaryTerm }) {
   const [open, setOpen] = useState(false);
+  const tipId = useId();
 
   return (
     <span className="relative inline-block">
       <button
         type="button"
+        aria-expanded={open}
+        aria-describedby={open ? tipId : undefined}
         onClick={() => setOpen((v) => !v)}
         onMouseEnter={() => setOpen(true)}
         onMouseLeave={() => setOpen(false)}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
         className="cursor-help border-b border-dotted border-[var(--border-strong)] text-inherit hover:border-[var(--text-primary)]"
       >
         {label}
       </button>
       {open && (
         <span
+          id={tipId}
           role="tooltip"
-          className="absolute bottom-full left-1/2 z-50 mb-1.5 w-60 -translate-x-1/2 rounded-md border border-[var(--border-grid)] bg-[var(--bg-panel)] p-2.5 text-left text-[11px] font-normal not-italic leading-snug text-[var(--text-body)] shadow-xl"
+          className="absolute bottom-full left-0 z-50 mb-1.5 w-56 max-w-[calc(100vw-32px)] rounded-md border border-[var(--border-grid)] bg-[var(--bg-panel)] p-2.5 text-left text-[11px] font-normal not-italic leading-snug text-[var(--text-body)] shadow-xl"
         >
           <span className="block font-mono text-[10px] font-semibold uppercase text-[var(--text-primary)]">
             {term.term}
@@ -44,18 +93,21 @@ function JargonChip({ label, term }: { label: string; term: GlossaryTerm }) {
   );
 }
 
-function linkGlossaryInline(chunk: string, keyPrefix: string): React.ReactNode {
+function linkGlossaryInline(chunk: string, keyPrefix: string, used = new Set<string>(), depth = 0): React.ReactNode {
+  if (!chunk || depth > 8) return chunk;
   for (const entry of TERM_LOOKUP) {
+    if (used.has(entry.key)) continue;
     const match = chunk.match(entry.regex);
     if (match && match.index !== undefined) {
+      used.add(entry.key);
       const before = chunk.slice(0, match.index);
       const hit = match[0];
       const after = chunk.slice(match.index + hit.length);
       return (
         <Fragment key={keyPrefix}>
-          {before}
+          {before ? linkGlossaryInline(before, `${keyPrefix}-l`, used, depth + 1) : null}
           <JargonChip label={hit} term={entry.term} />
-          {after}
+          {after ? linkGlossaryInline(after, `${keyPrefix}-r`, used, depth + 1) : null}
         </Fragment>
       );
     }

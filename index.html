@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,6 +7,23 @@
     <meta name="theme-color" content="#000000" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon.svg" />
+    <script>
+      try {
+        var raw = localStorage.getItem('shiptree:prefs:v2');
+        var p = raw ? JSON.parse(raw) : null;
+        var sp = new URLSearchParams(location.search);
+        var urlTheme = sp.get('theme');
+        var theme = urlTheme === 'light' || urlTheme === 'dark' ? urlTheme : p && p.theme === 'light' ? 'light' : 'dark';
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.dataset.mono = String(Boolean(p && p.monoMode));
+        document.documentElement.dataset.highContrast = String(Boolean(p && p.highContrast));
+        if (p && (p.fontPreset === 'geist' || p.fontPreset === 'mono' || p.fontPreset === 'readable')) {
+          document.documentElement.dataset.font = p.fontPreset;
+        }
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute('content', theme === 'light' ? '#ffffff' : '#000000');
+      } catch (e) {}
+    </script>
     <meta
       name="description"
       content="ShipTree: an interactive A to Z visual tree of how real tech production companies work, covering roles, teams, rituals, Git, PR review, CI/CD, cloud infra, SRE, security, AI coding agents, and feedback loops."

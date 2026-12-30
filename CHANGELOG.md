@@ -2,6 +2,14 @@
 
 All notable changes to **ShipTree** are documented in full inside [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
+## [0.7.1] - 2026-12-30
+
+### Fixed (Deep Bug Hunt)
+- **Security & Crash Prevention:** Added shared `sanitizePrefs()` allowlist validator for `loadPrefs()` and JSON pack import (blocks invalid enums like `"constructor"`, arrays, `NaN`, unknown IDs, and `__proto__` keys); added `ErrorBoundary` and `vite:preloadError` reload recovery for mid-session PWA deployments
+- **Radial & Pyramid Layout:** Replaced fixed radial spacing with collision-free outward packing (**0 overlapping pairs** across unfocused and focused modes, anchored at top arc, dynamic guide rings); fixed pyramid collapsed card heights, vertical/pyramid feedback routing through outer rails, and horizontal long-feedback direction kinks; fixed A0 SVG poster export (tier bands, diamonds, arrowheads, labels, clip paths, branch z-order)
+- **Canvas Controls & Shortcuts:** Removed `camera.scale` hijack from Packet Trace effect, auto-expanded collapsed phases on packet/journey/deep-link navigation, added pending camera action queue across `AnimatePresence`, `ResizeObserver` viewport culling + clipped minimap rect, centralized `Escape` precedence, guarded `J/K/H/L/E/C/R` shortcuts to Graph view & outside open modals, filtered Vim `J/K` by `roleTrack` & `caseStudy`, fixed TopBar responsive overflow, added mobile backdrop scrim & `Scale` tab, and deferred `URL.revokeObjectURL` via `downloadBlob()`
+- **Labs, Quiz & Accessibility:** Fixed PostgreSQL `UPDATE ... LIMIT` syntax + `INSERT` + safe `NOT NULL` in `DbMigrationLab`, valid GHCR push + `deploy_canary.needs` + safe concurrency in `YamlGeneratorLab`, `QuizDeck` 4-option uniqueness + seeded shuffle + non-trapping retry deck, `PrTrainerLab` Light Mode `SUSPECT` contrast + horizontal scroll layout, Firefox drag-and-drop & mono-safe icons in `PipelineBuilderLab`, word-boundary blame detection across `title` in `PostMortemLab`, idempotent Kafka `SKIP` in `HttpTraceLab`, exact `step={0.001}` & burn-rate precision in `SloCalculatorLab`, dynamic SVG & branch base tracking in `GitCliLab`, real branching crisis copy & size-derived badges in `SimulatorView`, unique Startup RACI headers + sticky column + accessible cells in `MatrixView`, full alias/multi-term linking in `RichText`, Light Mode theme-color pre-paint script in `index.html`, and WCAG AA contrast tokens in `index.css`
+
 ## [0.7.0] - 2026-12-30
 
 ### Added (Phase 4: Customization, Export & Scale)

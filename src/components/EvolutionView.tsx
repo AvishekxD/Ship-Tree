@@ -46,6 +46,7 @@ export function EvolutionView({ onOpenNodeInGraph, onApplySizeLens }: EvolutionV
               <button
                 key={st.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setIdx(i)}
                 className={`relative rounded-md border px-2.5 py-2 text-left transition-colors ${
                   active
@@ -127,11 +128,11 @@ export function EvolutionView({ onOpenNodeInGraph, onApplySizeLens }: EvolutionV
                   <div className="mb-2 text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
                     Typical Stack Snapshot
                   </div>
-                  <div className="space-y-1.5">
-                    <div><span className="text-[var(--text-muted)]">git   :</span> <span className="text-[var(--text-primary)]">{stage.stackSnapshot.git}</span></div>
-                    <div><span className="text-[var(--text-muted)]">ci/cd :</span> <span className="text-[var(--text-primary)]">{stage.stackSnapshot.ci}</span></div>
-                    <div><span className="text-[var(--text-muted)]">infra :</span> <span className="text-[var(--text-primary)]">{stage.stackSnapshot.infra}</span></div>
-                    <div><span className="text-[var(--text-muted)]">ops   :</span> <span className="text-[var(--text-primary)]">{stage.stackSnapshot.ops}</span></div>
+                  <div className="space-y-1.5 whitespace-pre">
+                    <div><span className="text-[var(--text-muted)]">git   :</span> <span className="whitespace-normal text-[var(--text-primary)]">{stage.stackSnapshot.git}</span></div>
+                    <div><span className="text-[var(--text-muted)]">ci/cd :</span> <span className="whitespace-normal text-[var(--text-primary)]">{stage.stackSnapshot.ci}</span></div>
+                    <div><span className="text-[var(--text-muted)]">infra :</span> <span className="whitespace-normal text-[var(--text-primary)]">{stage.stackSnapshot.infra}</span></div>
+                    <div><span className="text-[var(--text-muted)]">ops   :</span> <span className="whitespace-normal text-[var(--text-primary)]">{stage.stackSnapshot.ops}</span></div>
                   </div>
                 </div>
               </div>
