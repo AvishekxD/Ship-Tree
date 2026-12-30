@@ -2,6 +2,17 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.5.0] - 2026-12-30
+
+### Added (Phase 2: Junior & Fresher Learning Superpowers)
+- `src/data/roleTracks.ts`: 7 role-focused "Day in My Life" tracks (`All`, `Jr FE`, `Jr BE`, `SRE`, `QA`, `Design`, `AI Eng`) wired into `Sidebar.tsx` and dimming unrelated canvas nodes and edges
+- `src/data/enrichment.ts`: failure-mode blast-radius classification (`Outage`, `Data Breach`, `Double Charge`, `Cloud Waste`, `Bad UX`, `Burnout`, `Slow Shipping`), standup and interview confidence scripts, and Phase 08 `p99` latency + cost-trap hints
+- `GraphNode.tsx` + `Sidebar.tsx`: optional Blast-Radius badge toggle rendering consequence pills across all 4 node shapes
+- `QuizDeck.tsx`: 40-question multiple-choice flashcard deck with hints, retry queue, streak tracking, and persisted stats inside `GlossaryDocsView.tsx`
+- `RichText.tsx`: inline hover/click jargon analogy popovers without `dangerouslySetInnerHTML`
+- `GlossaryDocsView.tsx`: expanded 12-item First 90 Days onboarding roadmap (`Day 1` to `Month 3`) and `Export Mastery .md` download button
+- `InspectorDrawer.tsx`: blast-radius pill, Phase 08 infra latency/cost box, standup/interview scripts, and local-saved personal notes + team tool override fields
+
 ## [0.4.0] - 2026-12-30
 
 ### Added (Phase 1: Interactive Labs & Visualizers)

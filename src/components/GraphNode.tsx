@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import { ICON_MAP } from '../lib/icons';
 import type { PositionedNode } from '../lib/layout';
-import type { SizeVerdict } from '../types/production';
+import type { BlastRadius, SizeVerdict } from '../types/production';
 
 interface GraphNodeProps {
   pos: PositionedNode;
@@ -13,8 +13,20 @@ interface GraphNodeProps {
   learned: boolean;
   highlighted: boolean;
   sizeVerdict: SizeVerdict | null;
+  blastRadius?: BlastRadius;
+  showBlastBadge?: boolean;
   onSelect: (id: string) => void;
 }
+
+const BLAST_STYLE: Record<BlastRadius, string> = {
+  Outage: 'border-red-500/45 bg-[var(--bg-void)] text-red-400',
+  'Data Breach': 'border-amber-500/50 bg-[var(--bg-void)] text-amber-400',
+  'Double Charge': 'border-orange-500/50 bg-[var(--bg-void)] text-orange-400',
+  'Cloud Waste': 'border-sky-500/45 bg-[var(--bg-void)] text-sky-400',
+  'Bad UX': 'border-[var(--border-strong)] bg-[var(--bg-void)] text-[var(--text-body)]',
+  Burnout: 'border-pink-500/45 bg-[var(--bg-void)] text-pink-400',
+  'Slow Shipping': 'border-[var(--border-grid)] bg-[var(--bg-void)] text-[var(--text-secondary)]',
+};
 
 const VERDICT_LABEL: Record<SizeVerdict, string> = {
   required: 'REQ',
@@ -36,10 +48,23 @@ export const GraphNode = memo(function GraphNode({
   learned,
   highlighted,
   sizeVerdict,
+  blastRadius,
+  showBlastBadge,
   onSelect,
 }: GraphNodeProps) {
   const { node, x, y, width, height } = pos;
   const Icon = ICON_MAP[node.icon];
+
+  const blastPill =
+    showBlastBadge && blastRadius ? (
+      <span
+        title={`Failure risk: ${blastRadius}`}
+        className={`semantic-dot pointer-events-none absolute -top-2 right-1.5 z-10 rounded-full border px-1.5 py-[1px] font-mono text-[8px] font-semibold uppercase tracking-wide shadow-sm ${BLAST_STYLE[blastRadius]}`}
+      >
+        <span className="visually-hidden">Risk: </span>
+        {blastRadius}
+      </span>
+    ) : null;
 
   const isOptionalAtSize = sizeVerdict === 'optional';
   const baseOpacity = dimmed ? 0.2 : isOptionalAtSize ? 0.55 : 1;
@@ -68,6 +93,7 @@ export const GraphNode = memo(function GraphNode({
         style={{ left: 0, top: 0, width, height }}
         className="group absolute flex items-center gap-2 text-left"
       >
+        {blastPill}
         <span
           className={`relative flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 transition-colors ${
             selected
@@ -116,6 +142,7 @@ export const GraphNode = memo(function GraphNode({
         style={{ left: 0, top: 0, width, height }}
         className={`group absolute flex items-center gap-2 rounded-full border px-3 text-left transition-colors ${focusRing}`}
       >
+        {blastPill}
         <span
           className="semantic-dot flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border-grid)] bg-[var(--bg-surface)]"
           style={{ color: accent }}
@@ -156,6 +183,7 @@ export const GraphNode = memo(function GraphNode({
         style={{ left: 0, top: 0, width, height }}
         className={`group absolute flex items-center gap-2.5 rounded-[6px] border border-dashed px-2.5 text-left transition-colors ${focusRing}`}
       >
+        {blastPill}
         <span
           className={`relative flex h-8 w-8 shrink-0 rotate-45 items-center justify-center rounded-[4px] border transition-colors ${
             selected
@@ -198,6 +226,7 @@ export const GraphNode = memo(function GraphNode({
       style={{ left: 0, top: 0, width, height }}
       className={`group absolute flex flex-col justify-between rounded-[6px] border p-2 text-left transition-colors ${focusRing}`}
     >
+      {blastPill}
       <div className="flex items-center justify-between gap-1.5">
         <span className="flex items-center gap-1.5 min-w-0">
           <span

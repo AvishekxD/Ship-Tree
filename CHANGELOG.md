@@ -2,6 +2,16 @@
 
 All notable changes to **ShipTree** are documented in full inside [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
+## [0.5.0] - 2026-12-30
+
+### Added (Phase 2: Junior & Fresher Learning Superpowers)
+- **Role "Day in My Life" Tracks** (`roleTracks.ts`): `Jr FE`, `Jr BE`, `SRE`, `QA`, `Design`, and `AI Eng` curated weekly node paths.
+- **Spaced-Repetition Flashcard Quiz** (`QuizDeck.tsx`): 40 multiple-choice cards with retry queue, hints, and persisted best streak.
+- **Failure-Mode Blast-Radius Badges**, **Standup / Interview Scripts**, and **Phase 08 p99 Latency & Cost Trap Hints** (`enrichment.ts`).
+- **Inline Jargon Popovers** inside `RichText` showing instant 1-sentence analogies on hover/click.
+- **First 90 Days Onboarding Roadmap** (Day 1 through Month 3) and **Export Mastery `.md`** checklist download.
+- **Per-Node Team Notes & Custom Tooling** persisted locally inside the Inspector Drawer.
+
 ## [0.4.0] - 2026-12-30
 
 ### Added (Phase 1: Interactive Labs & Visualizers)

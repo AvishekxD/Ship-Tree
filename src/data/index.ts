@@ -13,6 +13,8 @@ import { NODES_SECURITY_GROWTH } from './nodesSecurityGrowth';
 import { NODES_AI_AGENTS } from './nodesAiAgents';
 import { getSizeVerdict, SIZE_META } from './sizeLens';
 import { EVOLUTION_STAGES } from './evolution';
+import { ROLE_TRACKS, ROLE_TRACK_MAP } from './roleTracks';
+import { getBlastRadius, getStandupScript, INFRA_HINTS } from './enrichment';
 import type { PhaseId, ProductionEdge, ProductionNode, ProductionPhase, RoleDefinition, GlossaryTerm } from '../types/production';
 
 export const ALL_NODES: ProductionNode[] = [
@@ -55,13 +57,15 @@ for (const edge of EDGES) {
   INCOMING_EDGES[edge.to].push(edge);
 }
 
-/** Breadth-first lineage trace returning all upstream/downstream node & edge IDs for spotlighting. */
-export function traceLineage(startNodeId: string): { nodeIds: Set<string>; edgeIds: Set<string> } {
+/** Breadth-first lineage trace returning upstream/downstream node & edge IDs for spotlighting. */
+export function traceLineage(
+  startNodeId: string,
+  maxHops = 2
+): { nodeIds: Set<string>; edgeIds: Set<string> } {
   const nodeIds = new Set<string>([startNodeId]);
   const edgeIds = new Set<string>();
 
-  // Walk direct 2-hop upstream + 2-hop downstream for readable spotlight clarity
-  const walk = (dir: 'in' | 'out', maxHops: number) => {
+  const walk = (dir: 'in' | 'out') => {
     const queue: Array<{ id: string; depth: number }> = [{ id: startNodeId, depth: 0 }];
     const visited = new Set<string>([startNodeId]);
     while (queue.length > 0) {
@@ -81,8 +85,8 @@ export function traceLineage(startNodeId: string): { nodeIds: Set<string>; edgeI
     }
   };
 
-  walk('in', 2);
-  walk('out', 2);
+  walk('in');
+  walk('out');
 
   return { nodeIds, edgeIds };
 }
@@ -112,4 +116,20 @@ export function validateGraphData(): string[] {
   return warnings;
 }
 
-export { PHASES, ROLES, GLOSSARY, EDGES, WALKTHROUGH, RACI_ROWS, RACI_TEAMS, getSizeVerdict, SIZE_META, EVOLUTION_STAGES };
+export {
+  PHASES,
+  ROLES,
+  GLOSSARY,
+  EDGES,
+  WALKTHROUGH,
+  RACI_ROWS,
+  RACI_TEAMS,
+  getSizeVerdict,
+  SIZE_META,
+  EVOLUTION_STAGES,
+  ROLE_TRACKS,
+  ROLE_TRACK_MAP,
+  getBlastRadius,
+  getStandupScript,
+  INFRA_HINTS,
+};

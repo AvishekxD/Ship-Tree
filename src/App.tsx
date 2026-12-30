@@ -10,7 +10,7 @@ import { Sidebar } from './components/Sidebar';
 import { GraphCanvas, type GraphCanvasHandle } from './components/GraphCanvas';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { CommandPalette } from './components/CommandPalette';
-import type { CompanySize, PersistedPrefs, PhaseId, ThemeMode, TreeStyle, ViewId } from './types/production';
+import type { CompanySize, PersistedPrefs, PhaseId, RoleTrackId, ThemeMode, TreeStyle, ViewId } from './types/production';
 
 const WalkthroughView = lazy(() =>
   import('./components/WalkthroughView').then((m) => ({ default: m.WalkthroughView }))
@@ -171,6 +171,28 @@ export function App() {
     });
   }, []);
 
+  const recordQuizAnswer = useCallback((_correct: boolean, nextStreak: number) => {
+    setPrefs((prev) => ({
+      ...prev,
+      quizAnswered: prev.quizAnswered + 1,
+      quizBestStreak: Math.max(prev.quizBestStreak, nextStreak),
+    }));
+  }, []);
+
+  const saveNodeNote = useCallback((nodeId: string, text: string) => {
+    setPrefs((prev) => ({
+      ...prev,
+      nodeNotes: { ...prev.nodeNotes, [nodeId]: text },
+    }));
+  }, []);
+
+  const saveToolOverride = useCallback((nodeId: string, text: string) => {
+    setPrefs((prev) => ({
+      ...prev,
+      teamToolOverrides: { ...prev.teamToolOverrides, [nodeId]: text },
+    }));
+  }, []);
+
   const toggleChecklist = useCallback((id: string) => {
     setPrefs((prev) => {
       const exists = prev.checklistIds.includes(id);
@@ -268,6 +290,14 @@ export function App() {
     setPrefs((prev) => ({ ...prev, companySize }));
   }, []);
 
+  const setRoleTrack = useCallback((roleTrack: RoleTrackId) => {
+    setPrefs((prev) => ({ ...prev, roleTrack }));
+  }, []);
+
+  const toggleBlastBadges = useCallback(() => {
+    setPrefs((prev) => ({ ...prev, showBlastBadges: !prev.showBlastBadges }));
+  }, []);
+
   const setTreeStyle = useCallback((treeStyle: TreeStyle) => {
     setPrefs((prev) => ({ ...prev, treeStyle }));
   }, []);
@@ -357,6 +387,10 @@ export function App() {
           onSetTheme={setTheme}
           companySize={prefs.companySize}
           onSetCompanySize={setCompanySize}
+          roleTrack={prefs.roleTrack}
+          onSetRoleTrack={setRoleTrack}
+          showBlastBadges={prefs.showBlastBadges}
+          onToggleBlastBadges={toggleBlastBadges}
           onExpandAllPhases={expandAllPhases}
           onCollapseAllPhases={collapseAllPhases}
           onResetCamera={handleFitAll}
@@ -401,6 +435,8 @@ export function App() {
                       treeStyle={prefs.treeStyle}
                       onSetTreeStyle={setTreeStyle}
                       companySize={prefs.companySize}
+                      roleTrack={prefs.roleTrack}
+                      showBlastBadges={prefs.showBlastBadges}
                     />
                   </motion.div>
                 )}
@@ -443,7 +479,11 @@ export function App() {
                       onOpenNodeInGraph={handleSelectNode}
                       checklistIds={prefs.checklistIds}
                       onToggleChecklist={toggleChecklist}
+                      learnedIds={prefs.learnedIds}
                       companySize={prefs.companySize}
+                      quizBestStreak={prefs.quizBestStreak}
+                      quizAnswered={prefs.quizAnswered}
+                      onRecordQuizAnswer={recordQuizAnswer}
                     />
                   </motion.div>
                 )}
@@ -493,6 +533,10 @@ export function App() {
           onToggleBookmark={toggleBookmark}
           companySize={prefs.companySize}
           onCopyNodeLink={(id) => copyShareUrl(id)}
+          noteText={selectedNodeId ? prefs.nodeNotes[selectedNodeId] ?? '' : ''}
+          onSaveNote={saveNodeNote}
+          toolOverride={selectedNodeId ? prefs.teamToolOverrides[selectedNodeId] ?? '' : ''}
+          onSaveToolOverride={saveToolOverride}
         />
 
         <CommandPalette

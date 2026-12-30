@@ -222,18 +222,48 @@ export interface RaciRow {
   scores: Record<string, RaciCode>;
 }
 
+export type RoleTrackId = 'all' | 'fe' | 'be' | 'sre' | 'qa' | 'designer' | 'ai';
+
+export type BlastRadius =
+  | 'Outage'
+  | 'Data Breach'
+  | 'Double Charge'
+  | 'Slow Shipping'
+  | 'Bad UX'
+  | 'Burnout'
+  | 'Cloud Waste';
+
+export type CaseStudyId = 'none' | 'indie' | 'yc' | 'payments' | 'hyperscale';
+
+export type EdgeStyle = 'bezier' | 'orthogonal';
+
+export type FontPreset = 'geist' | 'mono' | 'readable';
+
+export type LangMode = 'en' | 'simple' | 'hi' | 'es' | 'ja';
+
 export interface PersistedPrefs {
   learnedIds: string[];
   bookmarkedIds: string[];
   checklistIds: string[];
+  nodeNotes: Record<string, string>;
+  teamToolOverrides: Record<string, string>;
+  quizBestStreak: number;
+  quizAnswered: number;
   theme: ThemeMode;
   monoMode: boolean;
   highContrast: boolean;
   focusMode: boolean;
   fresherOnly: boolean;
   showFlowDots: boolean;
+  showBlastBadges: boolean;
+  edgeStyle: EdgeStyle;
+  hopDistance: 1 | 2 | 4;
   gridStyle: 'dots' | 'lines' | 'none';
   companySize: CompanySize;
+  roleTrack: RoleTrackId;
+  caseStudy: CaseStudyId;
   treeStyle: TreeStyle;
+  fontPreset: FontPreset;
+  langMode: LangMode;
   collapsedPhases: PhaseId[];
 }

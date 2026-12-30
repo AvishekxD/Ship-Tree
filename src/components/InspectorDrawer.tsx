@@ -23,6 +23,9 @@ import {
   OUTGOING_EDGES,
   getSizeVerdict,
   SIZE_META,
+  getBlastRadius,
+  getStandupScript,
+  INFRA_HINTS,
 } from '../data';
 import { ICON_MAP } from '../lib/icons';
 import { RichText } from './RichText';
@@ -39,6 +42,10 @@ interface InspectorDrawerProps {
   onToggleBookmark: (id: string) => void;
   companySize: CompanySize;
   onCopyNodeLink: (id: string) => void;
+  noteText?: string;
+  onSaveNote?: (id: string, text: string) => void;
+  toolOverride?: string;
+  onSaveToolOverride?: (id: string, text: string) => void;
 }
 
 export function InspectorDrawer({
@@ -52,6 +59,10 @@ export function InspectorDrawer({
   onToggleBookmark,
   companySize,
   onCopyNodeLink,
+  noteText = '',
+  onSaveNote,
+  toolOverride = '',
+  onSaveToolOverride,
 }: InspectorDrawerProps) {
   const [copied, setCopied] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -207,13 +218,34 @@ export function InspectorDrawer({
               })}
             </section>
 
-            {/* Plain-English Explanation */}
+            {/* Failure-Mode Blast Radius + Infra Latency/Cost Hints */}
+            <section className="flex flex-wrap items-center gap-2">
+              <span className="rounded border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-2 py-0.5 font-mono text-[10px] font-semibold uppercase text-[var(--status-err-text)] semantic-dot">
+                Risk if skipped: {getBlastRadius(node)}
+              </span>
+              {INFRA_HINTS[node.id] && (
+                <span className="rounded border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[10px] text-[var(--text-primary)]">
+                  p99: {INFRA_HINTS[node.id].latency}
+                </span>
+              )}
+            </section>
+
+            {INFRA_HINTS[node.id] && (
+              <section className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-node)] px-3 py-2 text-[11.5px] text-[var(--text-secondary)]">
+                <span className="font-mono text-[9.5px] font-semibold uppercase text-[var(--status-warn-text)] semantic-dot">
+                  Cost trap:{' '}
+                </span>
+                {INFRA_HINTS[node.id].costTrap}
+              </section>
+            )}
+
+            {/* Plain-English Explanation with Inline Jargon Popovers */}
             <section>
               <h3 className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                What is this? (Plain English)
+                What is this? (Hover underlined terms for analogies)
               </h3>
               <p className="mt-1.5 text-[13px] leading-relaxed text-[var(--text-body)]">
-                <RichText text={node.plainSummary} />
+                <RichText text={node.plainSummary} enableGlossary />
               </p>
             </section>
 
@@ -303,6 +335,48 @@ export function InspectorDrawer({
                 </pre>
               </div>
             </section>
+
+            {/* Standup / Interview Script */}
+            <section className="rounded-md border border-[var(--border-grid)] bg-[var(--bg-node)] p-3 space-y-2">
+              <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                How to talk about this
+              </div>
+              <div className="text-[11.5px] leading-relaxed text-[var(--text-body)]">
+                <span className="font-mono text-[9.5px] uppercase text-[var(--status-ok-text)] semantic-dot">Standup: </span>
+                {getStandupScript(node).standup}
+              </div>
+              <div className="text-[11.5px] leading-relaxed text-[var(--text-body)]">
+                <span className="font-mono text-[9.5px] uppercase text-[var(--text-secondary)]">Interview: </span>
+                {getStandupScript(node).interview}
+              </div>
+            </section>
+
+            {/* Personal / Team Notes & Tool Mapping (persisted locally) */}
+            {onSaveNote && (
+              <section className="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-node)] p-3 space-y-2">
+                <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  Team Notes & Custom Tooling (Saved Locally)
+                </div>
+                {onSaveToolOverride && (
+                  <input
+                    type="text"
+                    value={toolOverride}
+                    onChange={(e) => onSaveToolOverride(node.id, e.target.value)}
+                    placeholder="Your team tool (e.g., Buildkite + ArgoCD)"
+                    aria-label="Custom team tool for this node"
+                    className="w-full rounded border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2.5 py-1.5 font-mono text-[11px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                  />
+                )}
+                <textarea
+                  rows={2}
+                  value={noteText}
+                  onChange={(e) => onSaveNote(node.id, e.target.value)}
+                  placeholder="Add company-specific context, Slack channel, or dashboard URL..."
+                  aria-label="Personal note for this node"
+                  className="w-full rounded border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[11.5px] text-[var(--text-primary)] placeholder:text-[var(--text-muted)]"
+                />
+              </section>
+            )}
 
             {/* Common Fresher Mistakes */}
             <section>

@@ -18,8 +18,8 @@ import {
   ArrowUpRight,
   Minimize2,
 } from 'lucide-react';
-import { PHASES, NODES_BY_PHASE, SIZE_META } from '../data';
-import type { CompanySize, PhaseId, ProductionNode, ThemeMode, ViewId } from '../types/production';
+import { PHASES, NODES_BY_PHASE, SIZE_META, ROLE_TRACKS, ROLE_TRACK_MAP } from '../data';
+import type { CompanySize, PhaseId, ProductionNode, RoleTrackId, ThemeMode, ViewId } from '../types/production';
 
 interface SidebarProps {
   open: boolean;
@@ -45,6 +45,10 @@ interface SidebarProps {
   onSetTheme: (t: ThemeMode) => void;
   companySize: CompanySize;
   onSetCompanySize: (s: CompanySize) => void;
+  roleTrack: RoleTrackId;
+  onSetRoleTrack: (r: RoleTrackId) => void;
+  showBlastBadges: boolean;
+  onToggleBlastBadges: () => void;
   onExpandAllPhases: () => void;
   onCollapseAllPhases: () => void;
   onResetCamera: () => void;
@@ -86,6 +90,10 @@ export function Sidebar({
   onSetTheme,
   companySize,
   onSetCompanySize,
+  roleTrack,
+  onSetRoleTrack,
+  showBlastBadges,
+  onToggleBlastBadges,
   onExpandAllPhases,
   onCollapseAllPhases,
   onResetCamera,
@@ -159,7 +167,7 @@ export function Sidebar({
                     Command Tree
                   </span>
                   <span className="font-mono-tabular rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[9.5px] text-[var(--text-secondary)]">
-                    v0.3
+                    v0.5
                   </span>
                 </div>
                 <div className="flex items-center gap-1">
@@ -291,6 +299,45 @@ export function Sidebar({
                 {companySize !== 'all' && (
                   <p className="mt-1.5 text-[10.5px] leading-snug text-[var(--text-secondary)]">
                     {SIZE_META[companySize].note}
+                  </p>
+                )}
+              </section>
+
+              {/* Day in My Life Role Track Filter */}
+              <section aria-label="Role day in my life tracks">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-[10px] font-medium uppercase tracking-wider text-[var(--text-muted)]">
+                    Role Track
+                  </span>
+                  {roleTrack !== 'all' && (
+                    <span className="font-mono text-[9.5px] text-[var(--text-secondary)]">
+                      {ROLE_TRACK_MAP[roleTrack].nodeIds.size} nodes
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {ROLE_TRACKS.map((track) => {
+                    const active = roleTrack === track.id;
+                    return (
+                      <button
+                        key={track.id}
+                        type="button"
+                        onClick={() => onSetRoleTrack(track.id)}
+                        aria-pressed={active}
+                        className={`rounded border px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
+                          active
+                            ? 'border-[var(--cta-bg)] bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                            : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-grid)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        {track.shortLabel}
+                      </button>
+                    );
+                  })}
+                </div>
+                {roleTrack !== 'all' && (
+                  <p className="mt-1.5 text-[10.5px] leading-snug text-[var(--text-secondary)]">
+                    {ROLE_TRACK_MAP[roleTrack].summary}
                   </p>
                 )}
               </section>
@@ -626,6 +673,23 @@ export function Sidebar({
                     }`}
                   >
                     <span className={`h-2.5 w-2.5 rounded-full ${monoMode ? 'bg-[var(--cta-text)]' : 'bg-[var(--text-muted)]'}`} />
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={showBlastBadges}
+                  onClick={onToggleBlastBadges}
+                  className="flex w-full items-center justify-between text-[11px] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                >
+                  <span>Blast-radius badges</span>
+                  <span
+                    className={`flex h-4 w-7 items-center rounded-full border p-0.5 transition-colors ${
+                      showBlastBadges ? 'justify-end border-[var(--cta-bg)] bg-[var(--cta-bg)]' : 'justify-start border-[var(--border-grid)] bg-[var(--bg-surface)]'
+                    }`}
+                  >
+                    <span className={`h-2.5 w-2.5 rounded-full ${showBlastBadges ? 'bg-[var(--cta-text)]' : 'bg-[var(--text-muted)]'}`} />
                   </span>
                 </button>
 

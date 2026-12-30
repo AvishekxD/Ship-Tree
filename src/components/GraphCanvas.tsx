@@ -15,12 +15,12 @@ import {
   Map as MapIcon,
   ChevronDown,
 } from 'lucide-react';
-import { PHASE_MAP, traceLineage, getSizeVerdict, SIZE_META } from '../data';
+import { PHASE_MAP, traceLineage, getSizeVerdict, SIZE_META, ROLE_TRACK_MAP, getBlastRadius } from '../data';
 import { computeGraphLayout } from '../lib/layout';
 import { usePanZoom } from '../hooks/usePanZoom';
 import { GraphNode } from './GraphNode';
 import { ShipTreeLogo } from './ShipTreeLogo';
-import type { CompanySize, EdgeType, PhaseId, TreeStyle } from '../types/production';
+import type { CompanySize, EdgeType, PhaseId, RoleTrackId, TreeStyle } from '../types/production';
 
 export interface GraphCanvasHandle {
   focusPhase: (phaseId: PhaseId) => void;
@@ -43,6 +43,8 @@ interface GraphCanvasProps {
   treeStyle: TreeStyle;
   onSetTreeStyle: (s: TreeStyle) => void;
   companySize: CompanySize;
+  roleTrack: RoleTrackId;
+  showBlastBadges: boolean;
 }
 
 const EDGE_COLOR: Record<EdgeType, string> = {
@@ -70,9 +72,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     treeStyle,
     onSetTreeStyle,
     companySize,
+    roleTrack,
+    showBlastBadges,
   },
   ref
 ) {
+  const activeRoleTrack = ROLE_TRACK_MAP[roleTrack];
   const layout = useMemo(
     () => computeGraphLayout(collapsedPhases, treeStyle),
     [collapsedPhases, treeStyle]
@@ -567,12 +572,18 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               dstNode &&
               (!srcNode.fresherEssential || !dstNode.fresherEssential);
             const focusMuted = Boolean((focusMode || selectedNodeId) && lineage && !isActiveEdge);
+            const roleMuted =
+              roleTrack !== 'all' &&
+              (!srcNode ||
+                !dstNode ||
+                !activeRoleTrack.nodeIds.has(srcNode.id) ||
+                !activeRoleTrack.nodeIds.has(dstNode.id));
 
             const opacity = isActiveEdge
               ? 1
               : focusMuted
                 ? 0.08
-                : fresherMuted
+                : fresherMuted || roleMuted
                   ? 0.14
                   : treeStyle === 'radial'
                     ? edge.isFeedbackLoop
@@ -598,6 +609,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               animateFlow &&
               !focusMuted &&
               !fresherMuted &&
+              !roleMuted &&
               (isActiveEdge ||
                 Boolean(edge.label) ||
                 (treeStyle === 'radial' && (edge.isFeedbackLoop || eIdx % 4 === 0)));
@@ -668,6 +680,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           const inLineage = lineage ? lineage.nodeIds.has(pos.node.id) : false;
           const dimmedByFocus = Boolean((focusMode || selectedNodeId) && lineage && !inLineage);
           const dimmedByFresher = fresherOnly && !pos.node.fresherEssential && !isSelected;
+          const dimmedByRole = roleTrack !== 'all' && !activeRoleTrack.nodeIds.has(pos.node.id) && !isSelected;
 
           return (
             <GraphNode
@@ -676,9 +689,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               accent={accent}
               selected={isSelected}
               highlighted={Boolean(selectedNodeId && inLineage && !isSelected)}
-              dimmed={dimmedByFocus || dimmedByFresher}
+              dimmed={dimmedByFocus || dimmedByFresher || dimmedByRole}
               learned={learnedSet.has(pos.node.id)}
               sizeVerdict={getSizeVerdict(pos.node, companySize)}
+              blastRadius={getBlastRadius(pos.node)}
+              showBlastBadge={showBlastBadges}
               onSelect={onSelectNode}
             />
           );
@@ -709,6 +724,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         {companySize !== 'all' && (
           <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--text-primary)]">
             {SIZE_META[companySize].label}: REQ / REC / OPT
+          </span>
+        )}
+        {roleTrack !== 'all' && (
+          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--text-primary)]">
+            Track: {activeRoleTrack.label}
           </span>
         )}
         {fresherOnly && (
