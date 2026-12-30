@@ -176,7 +176,7 @@ export function PrTrainerLab() {
                   setSelectedLine(line.num);
                   setFeedback(null);
                 }}
-                className={`flex min-w-full items-center px-3 py-0.5 text-left transition-colors ${
+                className={`flex min-w-full items-center pl-3 pr-4 py-0.5 text-left transition-colors ${
                   isSelected
                     ? 'bg-[var(--bg-elevated)] ring-1 ring-inset ring-[var(--text-primary)]'
                     : isFound
