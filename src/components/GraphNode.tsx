@@ -69,7 +69,7 @@ export const GraphNode = memo(function GraphNode({
     showBlastBadge && blastRadius ? (
       <span
         title={`Failure risk: ${blastRadius}`}
-        className={`semantic-dot pointer-events-none absolute -top-2 right-1.5 z-10 rounded-full border px-1.5 py-[1px] font-mono text-[8px] font-semibold uppercase tracking-wide ${BLAST_STYLE[blastRadius]}`}
+        className={`semantic-dot node-detail-chip pointer-events-none absolute -top-2 right-1.5 z-10 rounded-full border px-1.5 py-[1px] font-mono text-[8px] font-semibold uppercase tracking-wide ${BLAST_STYLE[blastRadius]}`}
       >
         <span className="visually-hidden">Risk: </span>
         {blastRadius}
@@ -79,7 +79,7 @@ export const GraphNode = memo(function GraphNode({
   const infraChip = infraHint ? (
     <span
       title={hoverTitle}
-      className="pointer-events-none absolute right-1.5 -bottom-2 z-10 rounded border border-[var(--border-grid)] bg-[var(--bg-panel)] px-1 py-[1px] font-mono text-[8px] font-medium text-[var(--text-secondary)]"
+      className="node-detail-chip pointer-events-none absolute right-1.5 -bottom-2 z-10 rounded border border-[var(--border-grid)] bg-[var(--bg-panel)] px-1 py-[1px] font-mono text-[8px] font-medium text-[var(--text-secondary)]"
     >
       {infraHint.latency}
     </span>
@@ -148,7 +148,7 @@ export const GraphNode = memo(function GraphNode({
             </span>
           </span>
           <span className="truncate text-[11.5px] font-semibold text-[var(--text-primary)]">{node.title}</span>
-          <span className="line-clamp-1 text-[10px] text-[var(--text-secondary)]">{node.tagline}</span>
+          <span className="node-tagline line-clamp-1 text-[10px] text-[var(--text-secondary)]">{node.tagline}</span>
         </span>
       </button>
     );
@@ -179,7 +179,7 @@ export const GraphNode = memo(function GraphNode({
               <Check className="h-3 w-3 shrink-0 text-[var(--status-ok-text)] semantic-dot" aria-label="Learned" />
             )}
           </span>
-          <span className="line-clamp-1 text-[10px] text-[var(--text-secondary)]">{node.tagline}</span>
+          <span className="node-tagline line-clamp-1 text-[10px] text-[var(--text-secondary)]">{node.tagline}</span>
         </span>
         {sizeVerdict ? (
           <span className={`shrink-0 rounded-full border px-1.5 py-0.5 font-mono text-[8.5px] font-semibold ${VERDICT_CLASS[sizeVerdict]}`}>
@@ -234,7 +234,7 @@ export const GraphNode = memo(function GraphNode({
             </span>
           </span>
           <span className="block truncate text-[11.5px] font-semibold text-[var(--text-primary)]">{node.title}</span>
-          <span className="line-clamp-1 text-[10px] text-[var(--text-secondary)]">{node.tagline}</span>
+          <span className="node-tagline line-clamp-1 text-[10px] text-[var(--text-secondary)]">{node.tagline}</span>
         </span>
       </button>
     );
@@ -286,7 +286,7 @@ export const GraphNode = memo(function GraphNode({
         <div className="truncate text-[12px] font-semibold leading-tight text-[var(--text-primary)]">
           {node.title}
         </div>
-        <div className="mt-0.5 line-clamp-1 text-[10px] text-[var(--text-secondary)]">
+        <div className="node-tagline mt-0.5 line-clamp-1 text-[10px] text-[var(--text-secondary)]">
           {node.tagline}
         </div>
       </div>

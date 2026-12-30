@@ -235,6 +235,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const [focusedSector, setFocusedSector] = useState<PhaseId | null>(null);
   const [mapOpen, setMapOpen] = useState(true);
   const miniDraggingRef = useRef(false);
+  const worldRef = useRef<HTMLDivElement | null>(null);
+  const miniRectRef = useRef<HTMLSpanElement | null>(null);
+  const zoomLabelRef = useRef<HTMLSpanElement | null>(null);
+  const miniGeomRef = useRef({ miniW: 204, miniH: 88, miniScale: 1, miniOffX: 0, miniOffY: 0, vpW: 1280, vpH: 800 });
   const [vpSize, setVpSize] = useState({ w: 1280, h: 800 });
 
   const [packetId, setPacketId] = useState<PacketTraceId | null>(null);
@@ -273,8 +277,36 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     [collapsedPhases, treeStyle, edgeStyle, focusedSector]
   );
 
+  const applyCameraDom = useCallback((cam: { x: number; y: number; scale: number }) => {
+    const world = worldRef.current;
+    if (world) {
+      world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.scale})`;
+      world.dataset.lod = cam.scale < 0.42 ? 'far' : 'near';
+    }
+    const zoomEl = zoomLabelRef.current;
+    if (zoomEl) {
+      zoomEl.textContent = `${Math.round(cam.scale * 100)}%`;
+    }
+    const rectEl = miniRectRef.current;
+    if (rectEl) {
+      const g = miniGeomRef.current;
+      const rawX = g.miniOffX + (-cam.x / cam.scale) * g.miniScale;
+      const rawY = g.miniOffY + (-cam.y / cam.scale) * g.miniScale;
+      const rawW = (g.vpW / cam.scale) * g.miniScale;
+      const rawH = (g.vpH / cam.scale) * g.miniScale;
+      const x0 = Math.max(0, rawX);
+      const y0 = Math.max(0, rawY);
+      const x1 = Math.min(g.miniW, rawX + rawW);
+      const y1 = Math.min(g.miniH, rawY + rawH);
+      rectEl.style.left = `${Math.min(g.miniW - 8, x0)}px`;
+      rectEl.style.top = `${Math.min(g.miniH - 8, y0)}px`;
+      rectEl.style.width = `${Math.max(8, x1 - x0)}px`;
+      rectEl.style.height = `${Math.max(8, y1 - y0)}px`;
+    }
+  }, []);
+
   const { camera, isDragging, viewportRef, zoomBy, fitBox, focusPoint, consumeDragMoved, handlers } =
-    usePanZoom({ x: 24, y: 12, scale: 0.78 });
+    usePanZoom({ x: 24, y: 12, scale: 0.78 }, applyCameraDom);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -513,6 +545,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const vpW = vpSize.w;
   const vpH = vpSize.h;
+  miniGeomRef.current = { miniW, miniH, miniScale, miniOffX, miniOffY, vpW, vpH };
+  const hudBlur = isDragging ? '' : 'backdrop-blur-sm';
 
   const visibleNodes = useMemo(() => {
     const pad = 260;
@@ -653,7 +687,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         <div
           role="group"
           aria-label="Tree layout style"
-          className="flex items-center gap-0.5 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] p-0.5 backdrop-blur-sm"
+          className={`flex items-center gap-0.5 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] p-0.5 ${hudBlur}`}
         >
           {(
             [
@@ -831,8 +865,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         </div>
       </div>
 
-      {/* GPU-accelerated world container */}
+      {/* GPU-accelerated world container (transform & LOD updated directly via DOM ref during drag/wheel) */}
       <div
+        ref={worldRef}
+        data-lod={camera.scale < 0.42 ? 'far' : 'near'}
         style={{
           width: layout.width,
           height: layout.height,
@@ -840,7 +876,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           transformOrigin: '0 0',
           willChange: 'transform',
         }}
-        className="relative"
+        className="canvas-world relative"
       >
         {treeStyle === 'pyramid' &&
           layout.tierBands?.map((band) => (
@@ -1253,7 +1289,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       {!activePacket && !activeJourneyPhase && (
         <div
           data-no-pan="true"
-          className="pointer-events-auto absolute bottom-3 left-3 z-20 hidden max-w-[calc(100%-250px)] flex-wrap items-center gap-3 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] px-3 py-1.5 text-[10.5px] text-[var(--text-secondary)] backdrop-blur-sm lg:flex"
+          className={`pointer-events-auto absolute bottom-3 left-3 z-20 hidden max-w-[calc(100%-250px)] flex-wrap items-center gap-3 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] px-3 py-1.5 text-[10.5px] text-[var(--text-secondary)] lg:flex ${hudBlur}`}
         >
           <span className="flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-full border border-[var(--text-primary)]" aria-hidden="true" />
@@ -1301,7 +1337,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         className="pointer-events-auto absolute right-3 bottom-3 z-20 flex flex-col items-end gap-2"
       >
         {mapOpen && (
-          <div className="hidden overflow-hidden rounded-lg border border-[var(--border-grid)] bg-[var(--hud-bg)] shadow-lg backdrop-blur-sm sm:block">
+          <div className={`hidden overflow-hidden rounded-lg border border-[var(--border-grid)] bg-[var(--hud-bg)] shadow-lg sm:block ${hudBlur}`}>
             <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-2 py-1 text-[9.5px]">
               <span className="flex items-center gap-1 truncate font-mono uppercase tracking-wider text-[var(--text-secondary)]">
                 <MapIcon className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
@@ -1340,6 +1376,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               />
 
               <span
+                ref={miniRectRef}
                 aria-hidden="true"
                 className="pointer-events-none absolute rounded-[2px] border border-[var(--text-primary)] bg-[var(--text-primary)]/12"
                 style={{
@@ -1353,7 +1390,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           </div>
         )}
 
-        <div className="flex items-center gap-1 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] p-1 backdrop-blur-sm">
+        <div className={`flex items-center gap-1 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] p-1 ${hudBlur}`}>
           <button
             type="button"
             onClick={() => setMapOpen((o) => !o)}
@@ -1388,7 +1425,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
 
-          <span className="font-mono-tabular w-11 text-center text-[11px] text-[var(--text-primary)]">
+          <span ref={zoomLabelRef} className="font-mono-tabular w-11 text-center text-[11px] text-[var(--text-primary)]">
             {Math.round(camera.scale * 100)}%
           </span>
 

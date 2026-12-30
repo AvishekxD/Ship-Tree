@@ -127,6 +127,9 @@ function rectsOverlap(
   );
 }
 
+const LAYOUT_CACHE = new Map<string, GraphLayout>();
+const MAX_LAYOUT_CACHE = 24;
+
 export function computeGraphLayout(
   collapsedPhases: PhaseId[],
   style: TreeStyle = 'horizontal',
@@ -134,10 +137,22 @@ export function computeGraphLayout(
 ): GraphLayout {
   const edgeStyle: EdgeStyle = options.edgeStyle ?? 'bezier';
   const focusedSector: PhaseId | null = options.focusedSector ?? null;
-  if (style === 'vertical') return computeVerticalLayout(collapsedPhases, edgeStyle);
-  if (style === 'radial') return computeRadialLayout(collapsedPhases, edgeStyle, focusedSector);
-  if (style === 'pyramid') return computePyramidLayout(collapsedPhases, edgeStyle);
-  return computeHorizontalLayout(collapsedPhases, edgeStyle);
+  const cacheKey = `${style}|${edgeStyle}|${focusedSector ?? ''}|${[...collapsedPhases].sort().join(',')}`;
+  const cached = LAYOUT_CACHE.get(cacheKey);
+  if (cached) return cached;
+
+  let result: GraphLayout;
+  if (style === 'vertical') result = computeVerticalLayout(collapsedPhases, edgeStyle);
+  else if (style === 'radial') result = computeRadialLayout(collapsedPhases, edgeStyle, focusedSector);
+  else if (style === 'pyramid') result = computePyramidLayout(collapsedPhases, edgeStyle);
+  else result = computeHorizontalLayout(collapsedPhases, edgeStyle);
+
+  if (LAYOUT_CACHE.size >= MAX_LAYOUT_CACHE) {
+    const firstKey = LAYOUT_CACHE.keys().next().value;
+    if (firstKey !== undefined) LAYOUT_CACHE.delete(firstKey);
+  }
+  LAYOUT_CACHE.set(cacheKey, result);
+  return result;
 }
 
 function computeHorizontalLayout(collapsedPhases: PhaseId[], edgeStyle: EdgeStyle): GraphLayout {

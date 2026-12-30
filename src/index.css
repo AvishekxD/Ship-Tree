@@ -331,6 +331,17 @@ body {
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
+/* Adaptive Level-of-Detail: hide tiny unreadable micro-chips when zoomed far out */
+.canvas-world[data-lod="far"] .node-detail-chip,
+.canvas-world[data-lod="far"] .node-tagline {
+  display: none;
+}
+
+.cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: 220px;
+}
+
 @supports not (scrollbar-color: auto) {
   .geist-scroll {
     scrollbar-width: auto;

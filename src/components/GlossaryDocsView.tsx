@@ -306,7 +306,7 @@ export function GlossaryDocsView({
                       ref={(el) => {
                         cardRefs.current[term.id] = el;
                       }}
-                      className={`flex flex-col rounded-lg border p-4 transition-colors ${
+                      className={`cv-auto flex flex-col rounded-lg border p-4 transition-colors ${
                         highlighted
                           ? 'border-[var(--text-primary)] bg-[var(--bg-elevated)]'
                           : 'border-[var(--border-grid)] bg-[var(--bg-panel)] hover:border-[var(--border-strong)]'

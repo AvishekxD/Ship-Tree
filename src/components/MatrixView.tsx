@@ -148,7 +148,7 @@ export function MatrixView({ onOpenNodeInGraph, companySize }: MatrixViewProps) 
                     initial={{ opacity: 0, y: 8 }}
                     animate={{ opacity: 1, y: 0 }}
                     transition={{ duration: 0.2, delay: Math.min(idx * 0.025, 0.25) }}
-                    className="flex flex-col rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-4 transition-colors hover:border-[var(--border-strong)]"
+                    className="cv-auto flex flex-col rounded-lg border border-[var(--border-grid)] bg-[var(--bg-panel)] p-4 transition-colors hover:border-[var(--border-strong)]"
                   >
                     <div className="flex items-start gap-3">
                       <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-grid)] bg-[var(--bg-surface)]">
