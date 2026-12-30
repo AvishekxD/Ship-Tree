@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useImperativeHandle, forwardRef, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useImperativeHandle, forwardRef, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ZoomIn,
@@ -294,9 +294,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const treeStyleRef = useRef(treeStyle);
   treeStyleRef.current = treeStyle;
+  const lastFittedStyleRef = useRef<TreeStyle | null>(savedCamerasRef.current[treeStyle] ? treeStyle : null);
 
   const applyCameraDom = useCallback((cam: CameraState) => {
-    savedCamerasRef.current[treeStyleRef.current] = cam;
+    if (lastFittedStyleRef.current === treeStyleRef.current) {
+      savedCamerasRef.current[treeStyleRef.current] = cam;
+    }
     const tx = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.scale})`;
     const backdrop = backdropRef.current;
     if (backdrop) {
@@ -348,12 +351,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const scaleRef = useRef(camera.scale);
   const layoutRef = useRef(layout);
-  useEffect(() => {
-    scaleRef.current = camera.scale;
-  }, [camera.scale]);
-  useEffect(() => {
-    layoutRef.current = layout;
-  }, [layout]);
+  layoutRef.current = layout;
+  scaleRef.current = camera.scale;
 
   // Pause SMIL/CSS flow animations during drag so GPU slides one cached layer at 60fps
   const animateFlow = showFlowDots && !prefersReducedMotion && !isDragging;
@@ -397,8 +396,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   }, [treeStyle, fitBox]);
 
   const hadPendingOnMountRef = useRef(Boolean(pendingAction));
-  const lastFittedStyleRef = useRef<TreeStyle | null>(savedCamerasRef.current[treeStyle] ? treeStyle : null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (hadPendingOnMountRef.current) {
       hadPendingOnMountRef.current = false;
       lastFittedStyleRef.current = treeStyle;
@@ -411,8 +409,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       setCamera(saved);
       return;
     }
-    const id = window.requestAnimationFrame(() => fitInitialForStyle());
-    return () => window.cancelAnimationFrame(id);
+    fitInitialForStyle();
   }, [treeStyle, fitInitialForStyle, savedCamerasRef, setCamera]);
 
   const focusNodeInternal = useCallback(
@@ -1009,7 +1006,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         {treeStyle !== 'radial' &&
           layout.columns.map((col) => (
             <div
-              key={`bg-${col.phase.id}`}
+              key={`${treeStyle}-bg-${col.phase.id}`}
               style={{
                 left: 0,
                 top: 0,
@@ -1067,7 +1064,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             const otherFocused = Boolean(focusedSector && !isSectorFocused);
             return (
               <div
-                key={phase.id}
+                key={`${treeStyle}-${phase.id}`}
                 data-no-pan="true"
                 style={{
                   left: 0,
@@ -1126,7 +1123,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
           return (
             <section
-              key={phase.id}
+              key={`${treeStyle}-${phase.id}`}
               aria-label={`Phase ${phase.index}: ${phase.title}`}
               style={{
                 left: 0,
@@ -1285,7 +1282,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
           return (
             <GraphNode
-              key={pos.node.id}
+              key={`${treeStyle}-${pos.node.id}`}
               pos={pos}
               accent={isFailureHit ? '#ef4444' : accent}
               selected={isSelected}
