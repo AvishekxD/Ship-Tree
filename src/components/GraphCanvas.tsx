@@ -377,6 +377,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const fitAllInternal = useCallback(() => {
     const cur = layoutRef.current;
     const b = computeNodesBounds(cur);
+    const padTop = 58 / Math.max(0.12, Math.min(1, cur.style === 'radial' ? 0.16 : 0.35));
+    if (cur.style === 'radial' || cur.style === 'pyramid') {
+      fitBox(b.x, b.y - padTop * 0.45, b.w, b.h + padTop * 0.85, 48);
+      return;
+    }
     fitBox(b.x, b.y, b.w, b.h, 36);
   }, [fitBox]);
 
@@ -388,10 +393,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       fitBox(32, 16, 1290, 920, 20);
     } else if (treeStyle === 'pyramid') {
       const b = computeNodesBounds(cur);
-      fitBox(b.x, b.y, b.w, Math.min(b.h, 1600), 28);
+      fitBox(b.x, b.y - 120, b.w, b.h + 240, 44);
     } else {
       const b = computeNodesBounds(cur);
-      fitBox(b.x, b.y, b.w, b.h, 40);
+      fitBox(b.x, b.y - 260, b.w, b.h + 500, 44);
     }
   }, [treeStyle, fitBox]);
 
@@ -1053,7 +1058,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           transformOrigin: '0 0',
           willChange: 'transform',
         }}
-        className="canvas-world pointer-events-none relative z-[2]"
+        className="canvas-world pointer-events-none absolute top-0 left-0 z-[2]"
       >
 
         {layout.columns.map((col) => {
