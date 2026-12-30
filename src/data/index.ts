@@ -15,6 +15,7 @@ import { getSizeVerdict, SIZE_META } from './sizeLens';
 import { EVOLUTION_STAGES } from './evolution';
 import { ROLE_TRACKS, ROLE_TRACK_MAP } from './roleTracks';
 import { getBlastRadius, getStandupScript, INFRA_HINTS } from './enrichment';
+import { PACKET_TRACES, PACKET_TRACE_MAP } from './packetTraces';
 import type { PhaseId, ProductionEdge, ProductionNode, ProductionPhase, RoleDefinition, GlossaryTerm } from '../types/production';
 
 export const ALL_NODES: ProductionNode[] = [
@@ -132,4 +133,6 @@ export {
   getBlastRadius,
   getStandupScript,
   INFRA_HINTS,
+  PACKET_TRACES,
+  PACKET_TRACE_MAP,
 };

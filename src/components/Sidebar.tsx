@@ -167,7 +167,7 @@ export function Sidebar({
                     Command Tree
                   </span>
                   <span className="font-mono-tabular rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[9.5px] text-[var(--text-secondary)]">
-                    v0.5
+                    v0.6
                   </span>
                 </div>
                 <div className="flex items-center gap-1">
@@ -712,8 +712,10 @@ export function Sidebar({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-1 border-t border-[var(--border-subtle)] pt-2 text-[9.5px] text-[var(--text-muted)]">
+                <span className="inline-flex items-center gap-1"><span className="kbd-cap">J/K</span> Node</span>
+                <span className="inline-flex items-center gap-1"><span className="kbd-cap">H/L</span> Phase</span>
+                <span className="inline-flex items-center gap-1"><span className="kbd-cap">M</span> Core</span>
                 <span className="inline-flex items-center gap-1"><span className="kbd-cap">F</span> Focus</span>
-                <span className="inline-flex items-center gap-1"><span className="kbd-cap">J</span> Core</span>
                 <span className="inline-flex items-center gap-1"><span className="kbd-cap">T</span> Theme</span>
                 <span className="inline-flex items-center gap-1"><span className="kbd-cap">R</span> Fit</span>
               </div>

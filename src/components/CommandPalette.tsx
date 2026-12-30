@@ -110,12 +110,13 @@ export function CommandPalette({
   const allItems = useMemo<CommandItem[]>(() => {
     const actions: CommandItem[] = [
       { id: 'act-theme', group: 'Actions', title: `Switch to ${theme === 'dark' ? 'Light' : 'Dark'} Theme`, subtitle: 'Geist inverted light and pitch dark modes', badge: 'T', run: onToggleTheme },
-      { id: 'act-fresher', group: 'Actions', title: `Toggle Fresher Essentials (${fresherOnly ? 'ON' : 'OFF'})`, subtitle: 'Focus core Day 1 backbone or reveal all 126 nodes', badge: 'J', run: onToggleFresher },
+      { id: 'act-fresher', group: 'Actions', title: `Toggle Fresher Essentials (${fresherOnly ? 'ON' : 'OFF'})`, subtitle: 'Focus core Day 1 backbone or reveal all 126 nodes', badge: 'M', run: onToggleFresher },
       { id: 'act-focus', group: 'Actions', title: `Toggle Focus Mode (${focusMode ? 'ON' : 'OFF'})`, subtitle: 'Dim unrelated edges and spotlight active lineage', badge: 'F', run: onToggleFocus },
       { id: 'act-mono', group: 'Actions', title: `Toggle Pure Monochrome (${monoMode ? 'ON' : 'OFF'})`, subtitle: 'Zero accent color mode', run: onToggleMono },
       { id: 'act-horiz', group: 'Actions', title: 'Tree Style: Horizontal Pipeline', subtitle: 'Left to right A to Z swimlane columns', run: () => { onSelectView('graph'); onSetTreeStyle('horizontal'); } },
       { id: 'act-vert', group: 'Actions', title: 'Tree Style: Vertical Cascade', subtitle: 'Top to bottom flowchart rows', run: () => { onSelectView('graph'); onSetTreeStyle('vertical'); } },
       { id: 'act-rad', group: 'Actions', title: 'Tree Style: Radial Mind Map', subtitle: 'Orbital constellation around ShipTree Core', run: () => { onSelectView('graph'); onSetTreeStyle('radial'); } },
+      { id: 'act-pyr', group: 'Actions', title: 'Tree Style: Org Pyramid', subtitle: 'Executive apex down to delivery engine tiers', run: () => { onSelectView('graph'); onSetTreeStyle('pyramid'); } },
       { id: 'act-sz-startup', group: 'Actions', title: 'Company Lens: Startup (3 to 15 devs)', subtitle: 'Badge lean must-haves vs optional overhead', run: () => onSetCompanySize('startup') },
       { id: 'act-sz-scale', group: 'Actions', title: 'Company Lens: Scale-up (20 to 200 devs)', subtitle: 'Balanced staging, SLOs, IaC & CODEOWNERS', run: () => onSetCompanySize('scaleup') },
       { id: 'act-sz-ent', group: 'Actions', title: 'Company Lens: Enterprise (500+ devs)', subtitle: 'Full governance, SLSA, DR drills & compliance', run: () => onSetCompanySize('enterprise') },
@@ -342,6 +343,8 @@ export function CommandPalette({
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-grid)] bg-[var(--bg-rail)] px-3.5 py-2 text-[10px] text-[var(--text-muted)]">
           <div className="flex items-center gap-3">
             <span className="inline-flex items-center gap-1"><span className="kbd-cap">↑↓</span> Move</span>
+            <span className="inline-flex items-center gap-1"><span className="kbd-cap">J/K</span> Tree</span>
+            <span className="inline-flex items-center gap-1"><span className="kbd-cap">H/L</span> Phase</span>
             <span className="inline-flex items-center gap-1"><span className="kbd-cap">ENT</span> Open</span>
             <span className="inline-flex items-center gap-1"><span className="kbd-cap">ESC</span> Close</span>
           </div>

@@ -2,6 +2,17 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [0.6.0] - 2026-12-30
+
+### Added (Phase 3: Canvas, Radial & Motion Upgrades)
+- **Org Pyramid Topology** (`pyramid` 4th layout): 5 centered tiers widening from Executive Strategy to Delivery Engine
+- **Orthogonal (90-degree) Edge Routing** (`Curve` / `90°` toggle) across all 4 layouts
+- **Dual-Axis Radial Sector Focus**: expand any radial phase wedge outward via double-click or target button
+- **Hop Distance Control** (`Hops: 1 | 2 | All`) wired into `traceLineage()`
+- **Click-to-Trace Packet Simulator** (`Idea`, `PR Commit`, `SEV-1`) with glowing trail, camera auto-follow, and caption pill
+- **Auto-Play Cinematic Journey** gliding across Phases `01` to `12` with reduced-motion guard
+- **Vim-Style Keyboard Navigation**: `J`/`K` nodes, `H`/`L` phases, `M` Fresher Core toggle
+
 ## [0.5.0] - 2026-12-30
 
 ### Added (Phase 2: Junior & Fresher Learning Superpowers)

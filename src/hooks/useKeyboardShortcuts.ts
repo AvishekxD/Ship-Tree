@@ -11,6 +11,10 @@ interface ShortcutHandlers {
   onToggleTheme: () => void;
   onExpandAll: () => void;
   onCollapseAll: () => void;
+  onNextNode: () => void;
+  onPrevNode: () => void;
+  onNextPhase: () => void;
+  onPrevPhase: () => void;
 }
 
 const VIEW_KEYS: Record<string, ViewId> = {
@@ -65,8 +69,16 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers) {
         handlers.onToggleFocus();
       } else if (lower === 'r') {
         handlers.onResetCamera();
-      } else if (lower === 'j') {
+      } else if (lower === 'm') {
         handlers.onToggleFresher();
+      } else if (lower === 'j') {
+        handlers.onNextNode();
+      } else if (lower === 'k') {
+        handlers.onPrevNode();
+      } else if (lower === 'l') {
+        handlers.onNextPhase();
+      } else if (lower === 'h') {
+        handlers.onPrevPhase();
       } else if (lower === 't') {
         handlers.onToggleTheme();
       } else if (lower === 'e') {

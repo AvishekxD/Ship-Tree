@@ -44,7 +44,7 @@ export interface EvolutionStage {
   stackSnapshot: { git: string; ci: string; infra: string; ops: string };
 }
 
-export type TreeStyle = 'horizontal' | 'vertical' | 'radial';
+export type TreeStyle = 'horizontal' | 'vertical' | 'radial' | 'pyramid';
 
 export type ThemeMode = 'dark' | 'light';
 

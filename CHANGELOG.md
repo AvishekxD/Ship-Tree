@@ -2,6 +2,17 @@
 
 All notable changes to **ShipTree** are documented in full inside [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
+## [0.6.0] - 2026-12-30
+
+### Added (Phase 3: Canvas, Radial & Motion Upgrades)
+- **Org Pyramid Topology** (`pyramid` 4th layout in `src/lib/layout.ts`): 5 centered tiers from Leadership & Product Vision down to Delivery Engine & Live Systems
+- **Orthogonal (90-degree) Edge Routing** (`Curve` / `90°` toggle): rounded Manhattan polylines in horizontal/vertical/pyramid and concentric elbow arcs in radial
+- **Dual-Axis Radial Sector Focus**: expand any phase wedge outward into a magnified arc via double-click or the target icon on radial phase hubs
+- **Hop Distance Selector** (`Hops: 1 | 2 | All`): adjusts `traceLineage(nodeId, hopDistance)` depth inside Focus / selected mode
+- **Click-to-Trace Packet Simulator** (`src/data/packetTraces.ts`): animate `Idea`, `PR Commit`, and `SEV-1` paths hop-by-hop with camera auto-follow, pause/step controls, and glowing trails
+- **Auto-Play Cinematic Journey**: glides camera sequentially across Phases `01` to `12` with fresher tips and reduced-motion safety
+- **Vim-Style Keyboard Navigation**: `J`/`K` step through nodes, `H`/`L` jump across phases, `M` toggles Fresher Essentials core mode
+
 ## [0.5.0] - 2026-12-30
 
 ### Added (Phase 2: Junior & Fresher Learning Superpowers)

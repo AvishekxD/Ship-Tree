@@ -1,5 +1,5 @@
-import { useEffect, useImperativeHandle, forwardRef, useMemo, useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { useCallback, useEffect, useImperativeHandle, forwardRef, useMemo, useRef, useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
   ZoomIn,
   ZoomOut,
@@ -12,15 +12,37 @@ import {
   Columns3,
   Rows3,
   Orbit,
+  Layers,
   Map as MapIcon,
   ChevronDown,
+  Play,
+  Pause,
+  SkipBack,
+  SkipForward,
+  Square,
+  Crosshair,
+  Radio,
+  CornerDownRight,
+  Spline,
 } from 'lucide-react';
-import { PHASE_MAP, traceLineage, getSizeVerdict, SIZE_META, ROLE_TRACK_MAP, getBlastRadius } from '../data';
+import {
+  PHASES,
+  PHASE_MAP,
+  NODE_MAP,
+  PACKET_TRACES,
+  PACKET_TRACE_MAP,
+  traceLineage,
+  getSizeVerdict,
+  SIZE_META,
+  ROLE_TRACK_MAP,
+  getBlastRadius,
+} from '../data';
+import type { PacketTraceId } from '../data/packetTraces';
 import { computeGraphLayout } from '../lib/layout';
 import { usePanZoom } from '../hooks/usePanZoom';
 import { GraphNode } from './GraphNode';
 import { ShipTreeLogo } from './ShipTreeLogo';
-import type { CompanySize, EdgeType, PhaseId, RoleTrackId, TreeStyle } from '../types/production';
+import type { CompanySize, EdgeStyle, EdgeType, PhaseId, RoleTrackId, TreeStyle } from '../types/production';
 
 export interface GraphCanvasHandle {
   focusPhase: (phaseId: PhaseId) => void;
@@ -42,6 +64,10 @@ interface GraphCanvasProps {
   onCycleGridStyle: () => void;
   treeStyle: TreeStyle;
   onSetTreeStyle: (s: TreeStyle) => void;
+  edgeStyle: EdgeStyle;
+  onToggleEdgeStyle: () => void;
+  hopDistance: 1 | 2 | 4;
+  onSetHopDistance: (h: 1 | 2 | 4) => void;
   companySize: CompanySize;
   roleTrack: RoleTrackId;
   showBlastBadges: boolean;
@@ -71,6 +97,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     onCycleGridStyle,
     treeStyle,
     onSetTreeStyle,
+    edgeStyle,
+    onToggleEdgeStyle,
+    hopDistance,
+    onSetHopDistance,
     companySize,
     roleTrack,
     showBlastBadges,
@@ -78,14 +108,20 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   ref
 ) {
   const activeRoleTrack = ROLE_TRACK_MAP[roleTrack];
-  const layout = useMemo(
-    () => computeGraphLayout(collapsedPhases, treeStyle),
-    [collapsedPhases, treeStyle]
-  );
-  const { camera, isDragging, viewportRef, zoomBy, fitBox, focusPoint, consumeDragMoved, handlers } =
-    usePanZoom({ x: 24, y: 12, scale: 0.78 });
+  const [focusedSector, setFocusedSector] = useState<PhaseId | null>(null);
   const [mapOpen, setMapOpen] = useState(true);
   const miniDraggingRef = useRef(false);
+
+  // Packet simulator state (Click-to-Trace on live canvas)
+  const [packetId, setPacketId] = useState<PacketTraceId | null>(null);
+  const [packetIdx, setPacketIdx] = useState(0);
+  const [packetPaused, setPacketPaused] = useState(false);
+
+  // Auto-play cinematic A to Z journey across phases 01..12
+  const [journeyActive, setJourneyActive] = useState(false);
+  const [journeyIdx, setJourneyIdx] = useState(0);
+  const [journeyPaused, setJourneyPaused] = useState(false);
+
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(() =>
     typeof window !== 'undefined'
       ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -99,56 +135,133 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
+  const layout = useMemo(
+    () =>
+      computeGraphLayout(collapsedPhases, treeStyle, {
+        edgeStyle,
+        focusedSector: treeStyle === 'radial' ? focusedSector : null,
+      }),
+    [collapsedPhases, treeStyle, edgeStyle, focusedSector]
+  );
+
+  const { camera, isDragging, viewportRef, zoomBy, fitBox, focusPoint, consumeDragMoved, handlers } =
+    usePanZoom({ x: 24, y: 12, scale: 0.78 });
+
   const animateFlow = showFlowDots && !prefersReducedMotion;
 
   const lineage = useMemo(() => {
     if (!selectedNodeId) return null;
-    return traceLineage(selectedNodeId);
-  }, [selectedNodeId]);
+    return traceLineage(selectedNodeId, hopDistance);
+  }, [selectedNodeId, hopDistance]);
 
-  // Reframe nicely only when treeStyle switches (read current layout dimensions via ref)
+  const activePacket = packetId ? PACKET_TRACE_MAP[packetId] : null;
+  const activePacketStep = activePacket ? activePacket.steps[packetIdx] : null;
+  const packetVisitedIds = useMemo(() => {
+    if (!activePacket) return new Set<string>();
+    return new Set(activePacket.steps.slice(0, packetIdx + 1).map((s) => s.nodeId));
+  }, [activePacket, packetIdx]);
+
+  // Reframe nicely when treeStyle or focusedSector switches
   const layoutSizeRef = useRef({ width: layout.width, height: layout.height });
   layoutSizeRef.current = { width: layout.width, height: layout.height };
+
+  const fitCurrentLayout = useCallback(() => {
+    const { width, height } = layoutSizeRef.current;
+    if (treeStyle === 'horizontal') {
+      fitBox(20, 12, 1220, 820, 20);
+    } else if (treeStyle === 'vertical') {
+      fitBox(32, 16, 1290, 920, 20);
+    } else if (treeStyle === 'pyramid') {
+      fitBox(240, 24, width - 480, Math.min(height, 1480), 24);
+    } else {
+      fitBox(420, 420, width - 840, height - 840, 28);
+    }
+  }, [treeStyle, fitBox]);
+
   useEffect(() => {
-    const id = window.requestAnimationFrame(() => {
-      if (treeStyle === 'horizontal') {
-        fitBox(20, 12, 1220, 820, 20);
-      } else if (treeStyle === 'vertical') {
-        fitBox(32, 16, 1290, 920, 20);
-      } else {
-        const { width, height } = layoutSizeRef.current;
-        fitBox(420, 420, width - 840, height - 840, 28);
+    const id = window.requestAnimationFrame(() => fitCurrentLayout());
+    return () => window.cancelAnimationFrame(id);
+  }, [fitCurrentLayout]);
+
+  const focusPhaseInternal = useCallback(
+    (phaseId: PhaseId) => {
+      const col = layout.columns.find((c) => c.phase.id === phaseId);
+      if (!col) return;
+      if (treeStyle === 'radial' && col.hubX !== undefined && col.hubY !== undefined) {
+        focusPoint(col.hubX, col.hubY, focusedSector === phaseId ? 0.68 : 0.72);
+        return;
       }
+      fitBox(col.x - 16, col.y - 12, Math.max(col.width + 80, 420), Math.min(col.height + 60, 980), 40);
+    },
+    [layout.columns, treeStyle, focusPoint, fitBox, focusedSector]
+  );
+
+  // When focusing a radial sector, zoom straight to that magnified hub arc
+  useEffect(() => {
+    if (treeStyle !== 'radial' || !focusedSector) return;
+    const col = layout.columns.find((c) => c.phase.id === focusedSector);
+    if (!col || col.hubX === undefined || col.hubY === undefined) return;
+    const id = window.requestAnimationFrame(() => {
+      focusPoint(col.hubX!, col.hubY!, 0.64);
     });
     return () => window.cancelAnimationFrame(id);
-  }, [treeStyle, fitBox]);
+  }, [focusedSector, treeStyle, layout.columns, focusPoint]);
+
+  // Packet simulator camera follow + interval advance
+  useEffect(() => {
+    if (!activePacket || !activePacketStep) return;
+    const pos = layout.nodeLookup[activePacketStep.nodeId];
+    if (pos) focusPoint(pos.cx, pos.cy, Math.max(0.68, Math.min(camera.scale, 0.92)));
+  }, [activePacket, activePacketStep, layout.nodeLookup, focusPoint, camera.scale]);
+
+  useEffect(() => {
+    if (!activePacket || packetPaused || prefersReducedMotion) return;
+    const timer = window.setInterval(() => {
+      setPacketIdx((prev) => (prev + 1) % activePacket.steps.length);
+    }, 2000);
+    return () => window.clearInterval(timer);
+  }, [activePacket, packetPaused, prefersReducedMotion]);
+
+  // Cinematic A to Z journey timer + camera glide
+  useEffect(() => {
+    if (!journeyActive) return;
+    const targetPhase = PHASES[journeyIdx];
+    if (targetPhase) focusPhaseInternal(targetPhase.id);
+  }, [journeyActive, journeyIdx, focusPhaseInternal]);
+
+  useEffect(() => {
+    if (!journeyActive || journeyPaused || prefersReducedMotion) return;
+    const timer = window.setInterval(() => {
+      setJourneyIdx((prev) => {
+        if (prev + 1 >= PHASES.length) {
+          setJourneyActive(false);
+          return 0;
+        }
+        return prev + 1;
+      });
+    }, 2800);
+    return () => window.clearInterval(timer);
+  }, [journeyActive, journeyPaused, prefersReducedMotion]);
 
   useImperativeHandle(
     ref,
     () => ({
-      focusPhase(phaseId: PhaseId) {
-        const col = layout.columns.find((c) => c.phase.id === phaseId);
-        if (!col) return;
-        if (treeStyle === 'radial' && col.hubX !== undefined && col.hubY !== undefined) {
-          focusPoint(col.hubX, col.hubY, 0.72);
-          return;
-        }
-        fitBox(col.x - 16, col.y - 12, Math.max(col.width + 80, 420), Math.min(col.height + 60, 980), 40);
-      },
+      focusPhase: focusPhaseInternal,
       focusNode(nodeId: string) {
         const pos = layout.nodeLookup[nodeId];
         if (!pos) return;
         focusPoint(pos.cx, pos.cy, Math.max(camera.scale, 0.85));
       },
       fitAll() {
+        const { width, height } = layoutSizeRef.current;
         if (treeStyle === 'radial') {
-          fitBox(380, 380, layout.width - 760, layout.height - 760, 24);
+          fitBox(380, 380, width - 760, height - 760, 24);
         } else {
-          fitBox(0, 0, layout.width, layout.height, 28);
+          fitBox(0, 0, width, height, 28);
         }
       },
     }),
-    [layout, fitBox, focusPoint, camera.scale, treeStyle]
+    [focusPhaseInternal, layout.nodeLookup, focusPoint, fitBox, camera.scale, treeStyle]
   );
 
   const bgClass =
@@ -158,9 +271,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         ? 'canvas-fine-grid'
         : 'bg-[var(--bg-void)]';
 
-  // Upgraded Interactive Radar Minimap math
-  const miniW = treeStyle === 'radial' ? 140 : 204;
-  const miniH = treeStyle === 'radial' ? 140 : 88;
+  // Interactive Radar Minimap math
+  const miniW = treeStyle === 'radial' ? 136 : treeStyle === 'pyramid' ? 176 : 204;
+  const miniH = treeStyle === 'radial' ? 136 : treeStyle === 'pyramid' ? 112 : 88;
   const miniScale = Math.min(miniW / layout.width, miniH / layout.height);
   const miniOffX = (miniW - layout.width * miniScale) / 2;
   const miniOffY = (miniH - layout.height * miniScale) / 2;
@@ -178,6 +291,28 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const wx = (e.clientX - rect.left - miniOffX) / miniScale;
     const wy = (e.clientY - rect.top - miniOffY) / miniScale;
     focusPoint(wx, wy, camera.scale);
+  };
+
+  const startPacket = (id: PacketTraceId) => {
+    setJourneyActive(false);
+    if (packetId === id) {
+      setPacketId(null);
+      return;
+    }
+    setPacketId(id);
+    setPacketIdx(0);
+    setPacketPaused(false);
+  };
+
+  const toggleJourney = () => {
+    setPacketId(null);
+    if (journeyActive) {
+      setJourneyActive(false);
+    } else {
+      setJourneyIdx(0);
+      setJourneyPaused(false);
+      setJourneyActive(true);
+    }
   };
 
   const jumpPreset = (preset: 'all' | 'start' | 'git' | 'cicd' | 'prod' | 'loop' | 'ai') => {
@@ -212,31 +347,49 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     fitBox(minX - 24, minY - 24, Math.max(maxX - minX + 48, 420), Math.min(maxY - minY + 48, 1080), 28);
   };
 
+  // Packet trail segment path connecting consecutive step centers
+  const packetTrailPath = useMemo(() => {
+    if (!activePacket) return '';
+    const coords = activePacket.steps
+      .slice(0, packetIdx + 1)
+      .map((s) => layout.nodeLookup[s.nodeId])
+      .filter(Boolean);
+    if (coords.length < 2) return '';
+    return coords.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.cx} ${p.cy}`).join(' ');
+  }, [activePacket, packetIdx, layout.nodeLookup]);
+
+  const activePacketPos = activePacketStep ? layout.nodeLookup[activePacketStep.nodeId] : null;
+  const activeJourneyPhase = journeyActive ? PHASES[journeyIdx] : null;
+
   return (
     <div
       ref={viewportRef}
       role="application"
       {...handlers}
       onClick={(e) => {
-        // Fix: NEVER clear selected card if user was panning/dragging the tree!
         if (consumeDragMoved()) return;
         const target = e.target as HTMLElement;
         if (target.closest('button, a, input, select, [data-no-pan="true"]')) return;
         if (selectedNodeId) onClearSelection();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Escape' && selectedNodeId) onClearSelection();
+        if (e.key === 'Escape') {
+          if (packetId) setPacketId(null);
+          else if (journeyActive) setJourneyActive(false);
+          else if (focusedSector) setFocusedSector(null);
+          else if (selectedNodeId) onClearSelection();
+        }
       }}
       aria-label="Interactive A to Z production tree canvas"
       className={`relative h-full w-full overflow-hidden select-none ${bgClass} ${
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
     >
-      {/* Top-left: Tree Style Switcher + Camera Presets */}
+      {/* Top-left: Tree Style Switcher, Edge Style, Hops, Packet Trace & Journey */}
       <div
         data-no-pan="true"
-        className={`pointer-events-auto absolute top-3 left-3 z-20 flex flex-wrap items-center gap-2 transition-all ${
-          selectedNodeId ? 'max-w-[calc(100%-464px)]' : 'right-3 xl:right-52'
+        className={`pointer-events-auto absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 transition-all ${
+          selectedNodeId ? 'max-w-[calc(100%-464px)]' : 'right-3 xl:right-48'
         }`}
       >
         <div
@@ -249,6 +402,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               ['horizontal', 'Pipeline', Columns3],
               ['vertical', 'Cascade', Rows3],
               ['radial', 'Radial', Orbit],
+              ['pyramid', 'Pyramid', Layers],
             ] as const
           ).map(([id, label, Icon]) => {
             const active = treeStyle === id;
@@ -256,7 +410,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               <button
                 key={id}
                 type="button"
-                onClick={() => onSetTreeStyle(id)}
+                onClick={() => {
+                  onSetTreeStyle(id);
+                  if (id !== 'radial') setFocusedSector(null);
+                }}
                 aria-pressed={active}
                 className={`relative flex items-center gap-1 rounded-[4px] px-2 py-1 text-[10.5px] font-medium transition-colors ${
                   active ? 'text-[var(--cta-text)]' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
@@ -277,7 +434,117 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           })}
         </div>
 
-        <div className="hidden flex-wrap items-center gap-1 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] p-1 backdrop-blur-sm sm:flex">
+        {/* Orthogonal 90-degree vs Bezier edge style toggle */}
+        <button
+          type="button"
+          onClick={onToggleEdgeStyle}
+          aria-pressed={edgeStyle === 'orthogonal'}
+          title="Switch edge routing between smooth Bezier curves and 90-degree schematic lines"
+          className={`flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[10px] font-medium backdrop-blur-sm transition-colors ${
+            edgeStyle === 'orthogonal'
+              ? 'border-[var(--cta-bg)] bg-[var(--cta-bg)] text-[var(--cta-text)]'
+              : 'border-[var(--border-grid)] bg-[var(--hud-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {edgeStyle === 'orthogonal' ? (
+            <CornerDownRight className="h-3 w-3" aria-hidden="true" />
+          ) : (
+            <Spline className="h-3 w-3" aria-hidden="true" />
+          )}
+          <span>{edgeStyle === 'orthogonal' ? '90°' : 'Curve'}</span>
+        </button>
+
+        {/* Hop Distance control inside Focus / Selected mode */}
+        {(focusMode || selectedNodeId) && (
+          <div
+            role="group"
+            aria-label="Lineage hop distance"
+            className="flex items-center gap-0.5 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] p-0.5 text-[10px] backdrop-blur-sm"
+          >
+            <span className="px-1.5 font-mono text-[9.5px] text-[var(--text-muted)]">Hops</span>
+            {([1, 2, 4] as const).map((h) => (
+              <button
+                key={h}
+                type="button"
+                onClick={() => onSetHopDistance(h)}
+                aria-pressed={hopDistance === h}
+                className={`font-mono-tabular rounded px-1.5 py-0.5 font-semibold transition-colors ${
+                  hopDistance === h
+                    ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                {h === 4 ? 'All' : h}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Click-to-Trace Packet Simulator triggers */}
+        <div
+          role="group"
+          aria-label="Packet trace simulator"
+          className="hidden items-center gap-0.5 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] p-0.5 backdrop-blur-sm md:flex"
+        >
+          <span className="flex items-center gap-1 px-1.5 font-mono text-[9.5px] text-[var(--text-muted)]">
+            <Radio className="h-2.5 w-2.5" aria-hidden="true" />
+            Trace
+          </span>
+          {PACKET_TRACES.map((trace) => {
+            const active = packetId === trace.id;
+            return (
+              <button
+                key={trace.id}
+                type="button"
+                onClick={() => startPacket(trace.id)}
+                aria-pressed={active}
+                title={trace.description}
+                className={`flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] font-medium transition-colors ${
+                  active
+                    ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                    : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span
+                  className="semantic-dot h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: active ? 'var(--cta-text)' : trace.accent }}
+                  aria-hidden="true"
+                />
+                {trace.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Auto-Play Cinematic A to Z Flow */}
+        <button
+          type="button"
+          onClick={toggleJourney}
+          aria-pressed={journeyActive}
+          className={`flex items-center gap-1 rounded-md border px-2 py-1 text-[10.5px] font-medium backdrop-blur-sm transition-colors ${
+            journeyActive
+              ? 'border-[var(--cta-bg)] bg-[var(--cta-bg)] text-[var(--cta-text)]'
+              : 'border-[var(--border-grid)] bg-[var(--hud-bg)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+          }`}
+        >
+          {journeyActive ? <Square className="h-2.5 w-2.5 fill-current" aria-hidden="true" /> : <Play className="h-2.5 w-2.5 fill-current" aria-hidden="true" />}
+          <span>{journeyActive ? 'Stop' : 'Journey'}</span>
+        </button>
+
+        {/* Radial Sector Clear chip */}
+        {treeStyle === 'radial' && focusedSector && (
+          <button
+            type="button"
+            onClick={() => setFocusedSector(null)}
+            className="flex items-center gap-1 rounded-md border border-[var(--cta-bg)] bg-[var(--cta-bg)] px-2 py-1 font-mono text-[10px] font-semibold text-[var(--cta-text)]"
+          >
+            <Crosshair className="h-3 w-3" aria-hidden="true" />
+            <span>{PHASE_MAP[focusedSector].shortTitle} Focus ×</span>
+          </button>
+        )}
+
+        {/* Quick Camera Presets */}
+        <div className="hidden flex-wrap items-center gap-1 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] p-1 backdrop-blur-sm 2xl:flex">
           {(
             [
               ['start', '01 to 03'],
@@ -293,7 +560,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               key={id}
               type="button"
               onClick={() => jumpPreset(id)}
-              className={`font-mono-tabular rounded px-2 py-1 text-[10.5px] font-medium transition-colors ${
+              className={`font-mono-tabular rounded px-1.5 py-0.5 text-[10px] font-medium transition-colors ${
                 id === 'all'
                   ? 'bg-[var(--cta-bg)] text-[var(--cta-text)] hover:opacity-90'
                   : 'text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]'
@@ -316,43 +583,86 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         }}
         className="relative"
       >
+        {/* Pyramid Tier Backdrop Labels */}
+        {treeStyle === 'pyramid' &&
+          layout.tierBands?.map((band) => (
+            <div
+              key={band.label}
+              aria-hidden="true"
+              style={{ top: band.y, left: 0, width: layout.width }}
+              className="pointer-events-none absolute flex items-center justify-center"
+            >
+              <span className="rounded-full border border-[var(--border-grid)] bg-[var(--bg-panel)] px-3 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-widest text-[var(--text-muted)]">
+                {band.label}
+              </span>
+            </div>
+          ))}
+
         {/* Phase Containers */}
         {layout.columns.map((col, colIdx) => {
           const { phase, collapsed } = col;
 
           if (treeStyle === 'radial') {
+            const isSectorFocused = focusedSector === phase.id;
+            const otherFocused = Boolean(focusedSector && !isSectorFocused);
             return (
-              <motion.button
+              <motion.div
                 key={phase.id}
-                type="button"
                 data-no-pan="true"
                 initial={false}
-                animate={{ x: col.x, y: col.y, opacity: 1, scale: collapsed ? 0.94 : 1 }}
-                whileHover={{ scale: 1.06 }}
-                whileTap={{ scale: 0.96 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 28, delay: colIdx * 0.012 }}
-                onClick={() => onToggleCollapsePhase(phase.id)}
+                animate={{
+                  x: col.x,
+                  y: col.y,
+                  opacity: otherFocused ? 0.65 : 1,
+                  scale: isSectorFocused ? 1.08 : collapsed ? 0.94 : 1,
+                }}
+                whileHover={{ scale: isSectorFocused ? 1.1 : 1.05 }}
+                transition={{ type: 'spring', stiffness: 300, damping: 28, delay: colIdx * 0.01 }}
                 style={{ left: 0, top: 0, width: col.width, height: col.height }}
-                className={`pointer-events-auto absolute flex items-center justify-center gap-2 rounded-full border px-3 text-left transition-colors ${
-                  collapsed
-                    ? 'border-dashed border-[var(--border-strong)] bg-[var(--bg-panel)] opacity-75'
-                    : 'border-[var(--border-grid)] bg-[var(--bg-column-head)] hover:border-[var(--text-primary)]'
+                className={`pointer-events-auto absolute flex items-center gap-1 rounded-full border pl-2.5 pr-1.5 transition-colors ${
+                  isSectorFocused
+                    ? 'border-[var(--cta-bg)] bg-[var(--bg-node-active)] shadow-[0_0_0_1px_var(--cta-bg)]'
+                    : collapsed
+                      ? 'border-dashed border-[var(--border-strong)] bg-[var(--bg-panel)] opacity-75'
+                      : 'border-[var(--border-grid)] bg-[var(--bg-column-head)] hover:border-[var(--text-primary)]'
                 }`}
               >
-                <span
-                  className="semantic-dot h-2.5 w-2.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: phase.accent }}
-                  aria-hidden="true"
-                />
-                <span className="min-w-0">
-                  <span className="font-mono-tabular block text-[9px] uppercase text-[var(--text-muted)]">
-                    Phase {phase.index} ({col.nodeCount}) {collapsed ? '· +' : ''}
+                <button
+                  type="button"
+                  onClick={() => onToggleCollapsePhase(phase.id)}
+                  onDoubleClick={() => setFocusedSector((cur) => (cur === phase.id ? null : phase.id))}
+                  title="Click to collapse/expand phase. Double-click or use target button to focus sector."
+                  className="flex min-w-0 flex-1 items-center gap-2 py-1 text-left"
+                >
+                  <span
+                    className="semantic-dot h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: phase.accent }}
+                    aria-hidden="true"
+                  />
+                  <span className="min-w-0">
+                    <span className="font-mono-tabular block text-[9px] uppercase text-[var(--text-muted)]">
+                      Phase {phase.index} ({col.nodeCount}) {collapsed ? '· +' : ''}
+                    </span>
+                    <span className="block truncate text-[12px] font-semibold text-[var(--text-primary)]">
+                      {phase.shortTitle}
+                    </span>
                   </span>
-                  <span className="block truncate text-[12px] font-semibold text-[var(--text-primary)]">
-                    {phase.shortTitle}
-                  </span>
-                </span>
-              </motion.button>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFocusedSector((cur) => (cur === phase.id ? null : phase.id))}
+                  aria-label={`${isSectorFocused ? 'Unfocus' : 'Focus'} ${phase.title} radial sector`}
+                  aria-pressed={isSectorFocused}
+                  title="Expand radial sector arc"
+                  className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border transition-colors ${
+                    isSectorFocused
+                      ? 'border-[var(--cta-bg)] bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:border-[var(--text-primary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </motion.div>
             );
           }
 
@@ -446,12 +756,15 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           );
         })}
 
-        {/* Radial Center Core Hub (interactive: click to fit entire constellation!) */}
+        {/* Radial Center Core Hub */}
         {treeStyle === 'radial' && layout.centerX !== undefined && layout.centerY !== undefined && (
           <motion.button
             type="button"
             data-no-pan="true"
-            onClick={() => jumpPreset('all')}
+            onClick={() => {
+              setFocusedSector(null);
+              jumpPreset('all');
+            }}
             initial={{ scale: 0.85, opacity: 0 }}
             animate={{ scale: 1, opacity: 1 }}
             whileHover={{ scale: 1.05 }}
@@ -463,7 +776,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               width: 236,
               height: 236,
             }}
-            aria-label="ShipTree Core: click to fit radial tree"
+            aria-label="ShipTree Core: click to reset and fit radial tree"
             className="pointer-events-auto absolute flex flex-col items-center justify-center rounded-full border-2 border-[var(--cta-bg)] bg-[var(--bg-node)] text-center shadow-2xl"
           >
             {animateFlow && (
@@ -479,12 +792,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               ShipTree Core
             </div>
             <div className="font-mono-tabular mt-0.5 text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
-              12 Phases · 126 Nodes
+              {focusedSector ? `Focused: ${PHASE_MAP[focusedSector].shortTitle}` : '12 Phases · 126 Nodes'}
             </div>
           </motion.button>
         )}
 
-        {/* SVG Directed Connectors, Radial Tree Branches & FULL-MODE Animated Flow Pulses */}
+        {/* SVG Connectors, Radial Branches & Live Packet Trail */}
         <svg
           width={layout.width}
           height={layout.height}
@@ -517,10 +830,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             </marker>
           </defs>
 
-          {/* Radial orbital guide rings + curved spokes + hub-to-node fan branches */}
+          {/* Radial guide rings + spokes + hub-to-node fan branches */}
           {treeStyle === 'radial' && layout.centerX !== undefined && layout.centerY !== undefined && (
             <g>
-              {/* Concentric dashed orbit rings */}
               {[560, 960, 1092, 1224].map((radius, rIdx) => (
                 <circle
                   key={radius}
@@ -536,29 +848,30 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 />
               ))}
 
-              {/* Curved tree branches (Core -> Phase Hubs -> Child Nodes) */}
-              {layout.branches.map((br, bIdx) => (
-                <g key={br.id} opacity={br.isCoreSpoke ? 0.72 : 0.22}>
-                  <path
-                    d={br.d}
-                    fill="none"
-                    stroke={br.isCoreSpoke ? br.accent : 'var(--border-strong)'}
-                    strokeWidth={br.isCoreSpoke ? 2.2 : 1.1}
-                    className="semantic-stroke"
-                  />
-                  {/* Continuous FULL-mode animated pulse dots flowing OUT from Core -> Phase Hubs */}
-                  {animateFlow && br.isCoreSpoke && (
-                    <circle r={4.2} fill={br.accent} className="semantic-dot">
-                      <animateMotion
-                        dur={`${2.6 + (bIdx % 4) * 0.45}s`}
-                        repeatCount="indefinite"
-                        begin={`${(bIdx * 0.22) % 2}s`}
-                        path={br.d}
-                      />
-                    </circle>
-                  )}
-                </g>
-              ))}
+              {layout.branches.map((br, bIdx) => {
+                const dimBranch = Boolean(focusedSector && br.phaseId !== focusedSector);
+                return (
+                  <g key={br.id} opacity={dimBranch ? 0.14 : br.isCoreSpoke ? 0.72 : 0.24}>
+                    <path
+                      d={br.d}
+                      fill="none"
+                      stroke={br.isCoreSpoke ? br.accent : 'var(--border-strong)'}
+                      strokeWidth={br.isCoreSpoke ? (focusedSector === br.phaseId ? 3 : 2.2) : 1.1}
+                      className="semantic-stroke"
+                    />
+                    {animateFlow && br.isCoreSpoke && !dimBranch && (
+                      <circle r={4.2} fill={br.accent} className="semantic-dot">
+                        <animateMotion
+                          dur={`${2.6 + (bIdx % 4) * 0.45}s`}
+                          repeatCount="indefinite"
+                          begin={`${(bIdx * 0.22) % 2}s`}
+                          path={br.d}
+                        />
+                      </circle>
+                    )}
+                  </g>
+                );
+              })}
             </g>
           )}
 
@@ -578,20 +891,27 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 !dstNode ||
                 !activeRoleTrack.nodeIds.has(srcNode.id) ||
                 !activeRoleTrack.nodeIds.has(dstNode.id));
+            const packetMuted = Boolean(activePacket);
+            const sectorMuted = Boolean(
+              focusedSector &&
+                treeStyle === 'radial' &&
+                srcNode?.phaseId !== focusedSector &&
+                dstNode?.phaseId !== focusedSector
+            );
 
             const opacity = isActiveEdge
               ? 1
-              : focusMuted
+              : packetMuted
                 ? 0.08
-                : fresherMuted || roleMuted
-                  ? 0.14
-                  : treeStyle === 'radial'
-                    ? edge.isFeedbackLoop
-                      ? 0.58
-                      : 0.48
+                : focusMuted || sectorMuted
+                  ? 0.09
+                  : fresherMuted || roleMuted
+                    ? 0.14
                     : edge.isFeedbackLoop
-                      ? 0.52
-                      : 0.72;
+                      ? 0.54
+                      : treeStyle === 'radial'
+                        ? 0.48
+                        : 0.72;
 
             const stroke = isActiveEdge ? 'var(--edge-active)' : EDGE_COLOR[edge.type];
             const strokeWidth = isActiveEdge ? 2.1 : edge.type === 'flow' ? 1.3 : 1.05;
@@ -604,12 +924,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                     ? '3 3'
                     : undefined;
 
-            // FULL-MODE flow dots work in ALL 3 layouts including Radial!
             const showPulseDot =
               animateFlow &&
+              !packetMuted &&
               !focusMuted &&
               !fresherMuted &&
               !roleMuted &&
+              !sectorMuted &&
               (isActiveEdge ||
                 Boolean(edge.label) ||
                 (treeStyle === 'radial' && (edge.isFeedbackLoop || eIdx % 4 === 0)));
@@ -624,7 +945,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                   strokeDasharray={dashArray}
                   markerEnd={isActiveEdge ? 'url(#arrow-active)' : 'url(#arrow-muted)'}
                   className={
-                    animateFlow && (isActiveEdge || (!selectedNodeId && (edge.type === 'flow' || treeStyle === 'radial'))) && dashArray
+                    animateFlow &&
+                    (isActiveEdge || (!selectedNodeId && !packetMuted && (edge.type === 'flow' || treeStyle === 'radial'))) &&
+                    dashArray
                       ? 'edge-dash-animate'
                       : undefined
                   }
@@ -645,7 +968,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                   </circle>
                 )}
 
-                {edge.label && (!focusMuted || isActiveEdge) && (
+                {edge.label && (!focusMuted || isActiveEdge) && !packetMuted && !sectorMuted && (
                   <g transform={`translate(${edge.labelX}, ${edge.labelY})`}>
                     <rect
                       x={-edge.label.length * 3.1 - 5}
@@ -671,16 +994,51 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               </g>
             );
           })}
+
+          {/* Active Packet Trace Glowing Path */}
+          {activePacket && packetTrailPath && (
+            <path
+              d={packetTrailPath}
+              fill="none"
+              stroke={activePacket.accent}
+              strokeWidth={3.5}
+              strokeDasharray="10 6"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="semantic-stroke edge-dash-animate"
+            />
+          )}
         </svg>
+
+        {/* Animated Moving Packet Marker */}
+        {activePacket && activePacketPos && (
+          <motion.div
+            initial={false}
+            animate={{ x: activePacketPos.cx - 14, y: activePacketPos.cy - 14 }}
+            transition={prefersReducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 200, damping: 24 }}
+            aria-hidden="true"
+            style={{
+              backgroundColor: activePacket.accent,
+              boxShadow: `0 0 0 6px rgba(255,255,255,0.22), 0 0 24px ${activePacket.accent}`,
+            }}
+            className="semantic-dot pointer-events-none absolute top-0 left-0 z-30 flex h-7 w-7 items-center justify-center rounded-full border-2 border-[var(--bg-void)] font-mono text-[10px] font-bold text-[#000000]"
+          >
+            {packetIdx + 1}
+          </motion.div>
+        )}
 
         {/* Semantic Animated Graph Nodes */}
         {layout.nodes.map((pos) => {
           const accent = PHASE_MAP[pos.node.phaseId].accent;
-          const isSelected = selectedNodeId === pos.node.id;
+          const isSelected = selectedNodeId === pos.node.id || activePacketStep?.nodeId === pos.node.id;
           const inLineage = lineage ? lineage.nodeIds.has(pos.node.id) : false;
           const dimmedByFocus = Boolean((focusMode || selectedNodeId) && lineage && !inLineage);
           const dimmedByFresher = fresherOnly && !pos.node.fresherEssential && !isSelected;
           const dimmedByRole = roleTrack !== 'all' && !activeRoleTrack.nodeIds.has(pos.node.id) && !isSelected;
+          const dimmedByPacket = Boolean(activePacket && !packetVisitedIds.has(pos.node.id));
+          const dimmedBySector = Boolean(
+            focusedSector && treeStyle === 'radial' && pos.node.phaseId !== focusedSector && !isSelected
+          );
 
           return (
             <GraphNode
@@ -688,8 +1046,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               pos={pos}
               accent={accent}
               selected={isSelected}
-              highlighted={Boolean(selectedNodeId && inLineage && !isSelected)}
-              dimmed={dimmedByFocus || dimmedByFresher || dimmedByRole}
+              highlighted={Boolean(
+                (selectedNodeId && inLineage && !isSelected) ||
+                  (activePacket && packetVisitedIds.has(pos.node.id) && !isSelected)
+              )}
+              dimmed={dimmedByFocus || dimmedByFresher || dimmedByRole || dimmedByPacket || dimmedBySector}
               learned={learnedSet.has(pos.node.id)}
               sizeVerdict={getSizeVerdict(pos.node, companySize)}
               blastRadius={getBlastRadius(pos.node)}
@@ -700,46 +1061,179 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         })}
       </div>
 
-      {/* Bottom Left: Legend */}
-      <div
-        data-no-pan="true"
-        className="pointer-events-auto absolute bottom-3 left-3 z-20 hidden flex-wrap items-center gap-3 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] px-3 py-1.5 text-[10.5px] text-[var(--text-secondary)] backdrop-blur-sm sm:flex"
-      >
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-2.5 rounded-full border border-[var(--text-primary)]" aria-hidden="true" />
-          Role
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-3 rounded-[2px] border border-[var(--border-strong)]" aria-hidden="true" />
-          System
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-4 rounded-full border border-[var(--border-strong)]" aria-hidden="true" />
-          Env / Ritual
-        </span>
-        <span className="flex items-center gap-1.5">
-          <span className="inline-block h-2 w-2 rotate-45 border border-[var(--text-primary)]" aria-hidden="true" />
-          Gate
-        </span>
-        {companySize !== 'all' && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--text-primary)]">
-            {SIZE_META[companySize].label}: REQ / REC / OPT
-          </span>
+      {/* Floating Bottom-Center Packet Trace Caption Pill */}
+      <AnimatePresence>
+        {activePacket && activePacketStep && (
+          <motion.div
+            key="packet-hud"
+            data-no-pan="true"
+            initial={{ y: 20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 20, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+            className="pointer-events-auto absolute bottom-14 left-1/2 z-30 flex w-[min(560px,calc(100%-24px))] -translate-x-1/2 items-center gap-3 rounded-xl border border-[var(--border-grid)] bg-[var(--hud-bg)] p-2.5 shadow-2xl backdrop-blur-md sm:bottom-3"
+          >
+            <span
+              className="semantic-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-full font-mono text-[11px] font-bold text-[#000000]"
+              style={{ backgroundColor: activePacket.accent }}
+            >
+              {packetIdx + 1}/{activePacket.steps.length}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                  {activePacket.label}
+                </span>
+                <span className="truncate text-[12px] font-semibold text-[var(--text-primary)]">
+                  {NODE_MAP[activePacketStep.nodeId]?.title}
+                </span>
+              </div>
+              <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--text-body)]">
+                {activePacketStep.caption}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setPacketIdx((i) => (i - 1 + activePacket.steps.length) % activePacket.steps.length)}
+                aria-label="Previous packet step"
+                className="flex h-7 w-7 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <SkipBack className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPacketPaused((p) => !p)}
+                aria-label={packetPaused ? 'Resume packet trace' : 'Pause packet trace'}
+                className="flex h-7 w-7 items-center justify-center rounded bg-[var(--cta-bg)] text-[var(--cta-text)]"
+              >
+                {packetPaused ? <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" /> : <Pause className="h-3.5 w-3.5 fill-current" aria-hidden="true" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setPacketIdx((i) => (i + 1) % activePacket.steps.length)}
+                aria-label="Next packet step"
+                className="flex h-7 w-7 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setPacketId(null)}
+                aria-label="Stop packet trace"
+                className="flex h-7 w-7 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+              </button>
+            </div>
+          </motion.div>
         )}
-        {roleTrack !== 'all' && (
-          <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--text-primary)]">
-            Track: {activeRoleTrack.label}
-          </span>
-        )}
-        {fresherOnly && (
-          <span className="inline-flex items-center gap-1 rounded-full bg-[var(--cta-bg)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--cta-text)]">
-            <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
-            Core Only
-          </span>
-        )}
-      </div>
 
-      {/* Bottom Right: Upgraded Drag-Scrubbable Radar Minimap + Controls */}
+        {/* Cinematic Journey Caption Bar */}
+        {activeJourneyPhase && (
+          <motion.div
+            key="journey-hud"
+            data-no-pan="true"
+            initial={{ y: 20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 20, opacity: 0 }}
+            transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+            className="pointer-events-auto absolute bottom-14 left-1/2 z-30 flex w-[min(560px,calc(100%-24px))] -translate-x-1/2 items-center gap-3 rounded-xl border border-[var(--border-grid)] bg-[var(--hud-bg)] p-2.5 shadow-2xl backdrop-blur-md sm:bottom-3"
+          >
+            <span
+              className="semantic-dot flex h-8 w-8 shrink-0 items-center justify-center rounded-md font-mono text-[11px] font-bold text-[#000000]"
+              style={{ backgroundColor: activeJourneyPhase.accent }}
+            >
+              {activeJourneyPhase.index}
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[12px] font-semibold text-[var(--text-primary)]">
+                Phase {activeJourneyPhase.index}: {activeJourneyPhase.title}
+              </div>
+              <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-[var(--text-body)]">
+                {activeJourneyPhase.fresherTip}
+              </p>
+            </div>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setJourneyIdx((i) => Math.max(0, i - 1))}
+                aria-label="Previous phase"
+                className="flex h-7 w-7 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <SkipBack className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setJourneyPaused((p) => !p)}
+                aria-label={journeyPaused ? 'Resume journey' : 'Pause journey'}
+                className="flex h-7 w-7 items-center justify-center rounded bg-[var(--cta-bg)] text-[var(--cta-text)]"
+              >
+                {journeyPaused ? <Play className="h-3.5 w-3.5 fill-current" aria-hidden="true" /> : <Pause className="h-3.5 w-3.5 fill-current" aria-hidden="true" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setJourneyIdx((i) => (i + 1) % PHASES.length)}
+                aria-label="Next phase"
+                className="flex h-7 w-7 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <SkipForward className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setJourneyActive(false)}
+                aria-label="Stop journey"
+                className="flex h-7 w-7 items-center justify-center rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+              >
+                <Square className="h-3 w-3 fill-current" aria-hidden="true" />
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Bottom Left: Legend (hidden when caption bar sits centered on small viewports) */}
+      {!activePacket && !activeJourneyPhase && (
+        <div
+          data-no-pan="true"
+          className="pointer-events-auto absolute bottom-3 left-3 z-20 hidden flex-wrap items-center gap-3 rounded-md border border-[var(--border-grid)] bg-[var(--hud-bg)] px-3 py-1.5 text-[10.5px] text-[var(--text-secondary)] backdrop-blur-sm sm:flex"
+        >
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full border border-[var(--text-primary)]" aria-hidden="true" />
+            Role
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-3 rounded-[2px] border border-[var(--border-strong)]" aria-hidden="true" />
+            System
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-4 rounded-full border border-[var(--border-strong)]" aria-hidden="true" />
+            Env / Ritual
+          </span>
+          <span className="flex items-center gap-1.5">
+            <span className="inline-block h-2 w-2 rotate-45 border border-[var(--text-primary)]" aria-hidden="true" />
+            Gate
+          </span>
+          {companySize !== 'all' && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--text-primary)]">
+              {SIZE_META[companySize].label}: REQ / REC / OPT
+            </span>
+          )}
+          {roleTrack !== 'all' && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-grid)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--text-primary)]">
+              Track: {activeRoleTrack.label}
+            </span>
+          )}
+          {fresherOnly && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[var(--cta-bg)] px-1.5 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--cta-text)]">
+              <Sparkles className="h-2.5 w-2.5" aria-hidden="true" />
+              Core Only
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Bottom Right: Drag-Scrubbable Radar Minimap + Controls */}
       <div
         data-no-pan="true"
         className="pointer-events-auto absolute right-3 bottom-3 z-20 flex flex-col items-end gap-2"
@@ -779,7 +1273,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               className="relative cursor-crosshair overflow-hidden"
               style={{ width: miniW, height: miniH }}
             >
-              {/* Radial guide rings inside minimap */}
               {treeStyle === 'radial' && layout.centerX !== undefined && layout.centerY !== undefined && (
                 <>
                   {[560, 960, 1180].map((r) => (
@@ -808,7 +1301,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 </>
               )}
 
-              {/* Phase backdrop footprints (Horizontal & Vertical) */}
               {treeStyle !== 'radial' &&
                 layout.columns.map((c) => (
                   <span
@@ -825,9 +1317,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                   />
                 ))}
 
-              {/* Real node micro-dots */}
               {layout.nodes.map((n) => {
-                const isSel = selectedNodeId === n.node.id;
+                const isSel = selectedNodeId === n.node.id || activePacketStep?.nodeId === n.node.id;
                 const dotSize = isSel ? 5 : 2.6;
                 return (
                   <span
@@ -845,7 +1336,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 );
               })}
 
-              {/* Viewport Scrub Frame */}
               <span
                 aria-hidden="true"
                 className="pointer-events-none absolute rounded-[2px] border border-[var(--text-primary)] bg-[var(--text-primary)]/12"
@@ -927,9 +1417,9 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       </div>
 
       <div className="pointer-events-none absolute top-3 right-3 z-10 hidden items-center gap-1.5 rounded border border-[var(--border-subtle)] bg-[var(--hud-bg)] px-2 py-1 text-[10px] text-[var(--text-muted)] xl:flex">
-        <span>Drag to pan</span>
+        <span>J/K node</span>
         <span>·</span>
-        <span>Ctrl+Wheel zoom</span>
+        <span>H/L phase</span>
       </div>
     </div>
   );

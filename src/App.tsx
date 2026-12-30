@@ -50,7 +50,7 @@ const VIEW_TITLES: Record<ViewId, string> = {
 
 const VALID_VIEWS = new Set<ViewId>(['graph', 'walkthrough', 'evolution', 'matrix', 'simulator', 'glossary']);
 const VALID_SIZES = new Set<CompanySize>(['all', 'startup', 'scaleup', 'enterprise']);
-const VALID_TREES = new Set<TreeStyle>(['horizontal', 'vertical', 'radial']);
+const VALID_TREES = new Set<TreeStyle>(['horizontal', 'vertical', 'radial', 'pyramid']);
 
 function readInitialUrlState() {
   if (typeof window === 'undefined') return {};
@@ -302,6 +302,52 @@ export function App() {
     setPrefs((prev) => ({ ...prev, treeStyle }));
   }, []);
 
+  const toggleEdgeStyle = useCallback(() => {
+    setPrefs((prev) => ({ ...prev, edgeStyle: prev.edgeStyle === 'bezier' ? 'orthogonal' : 'bezier' }));
+  }, []);
+
+  const setHopDistance = useCallback((hopDistance: 1 | 2 | 4) => {
+    setPrefs((prev) => ({ ...prev, hopDistance }));
+  }, []);
+
+  const orderedNodes = useMemo(() => {
+    return prefs.fresherOnly ? ALL_NODES.filter((n) => n.fresherEssential) : ALL_NODES;
+  }, [prefs.fresherOnly]);
+
+  const stepNode = useCallback(
+    (delta: 1 | -1) => {
+      if (orderedNodes.length === 0) return;
+      const curIdx = selectedNodeId ? orderedNodes.findIndex((n) => n.id === selectedNodeId) : -1;
+      const nextIdx =
+        curIdx === -1
+          ? delta === 1
+            ? 0
+            : orderedNodes.length - 1
+          : (curIdx + delta + orderedNodes.length) % orderedNodes.length;
+      const nextNode = orderedNodes[nextIdx];
+      handleSelectNode(nextNode.id);
+      setLiveStatus(`Node ${nextIdx + 1} of ${orderedNodes.length}: ${nextNode.title}`);
+    },
+    [orderedNodes, selectedNodeId, handleSelectNode]
+  );
+
+  const stepPhase = useCallback(
+    (delta: 1 | -1) => {
+      const currentPhaseId = selectedNodeId ? NODE_MAP[selectedNodeId]?.phaseId : null;
+      const curIdx = currentPhaseId ? PHASES.findIndex((p) => p.id === currentPhaseId) : -1;
+      const nextIdx =
+        curIdx === -1
+          ? delta === 1
+            ? 0
+            : PHASES.length - 1
+          : (curIdx + delta + PHASES.length) % PHASES.length;
+      const nextPhase = PHASES[nextIdx];
+      handleJumpToPhase(nextPhase.id);
+      setLiveStatus(`Phase ${nextPhase.index}: ${nextPhase.title}`);
+    },
+    [selectedNodeId, handleJumpToPhase]
+  );
+
   const toggleFlowDots = useCallback(() => {
     setPrefs((prev) => ({ ...prev, showFlowDots: !prev.showFlowDots }));
   }, []);
@@ -336,6 +382,10 @@ export function App() {
     onToggleTheme: toggleTheme,
     onExpandAll: expandAllPhases,
     onCollapseAll: collapseAllPhases,
+    onNextNode: () => stepNode(1),
+    onPrevNode: () => stepNode(-1),
+    onNextPhase: () => stepPhase(1),
+    onPrevPhase: () => stepPhase(-1),
   });
 
   return (
@@ -434,6 +484,10 @@ export function App() {
                       onCycleGridStyle={cycleGridStyle}
                       treeStyle={prefs.treeStyle}
                       onSetTreeStyle={setTreeStyle}
+                      edgeStyle={prefs.edgeStyle}
+                      onToggleEdgeStyle={toggleEdgeStyle}
+                      hopDistance={prefs.hopDistance}
+                      onSetHopDistance={setHopDistance}
                       companySize={prefs.companySize}
                       roleTrack={prefs.roleTrack}
                       showBlastBadges={prefs.showBlastBadges}

@@ -130,9 +130,9 @@ export function IconRail({
         <button
           type="button"
           onClick={onToggleFresher}
-          aria-label="Toggle fresher essentials mode (J)"
+          aria-label="Toggle fresher essentials mode (M)"
           aria-pressed={fresherOnly}
-          title="Fresher Essentials Mode (J)"
+          title="Fresher Essentials Mode (M)"
           className={`flex h-8 w-8 items-center justify-center rounded-md border transition-colors ${
             fresherOnly
               ? 'border-[var(--cta-bg)] bg-[var(--cta-bg)] text-[var(--cta-text)]'

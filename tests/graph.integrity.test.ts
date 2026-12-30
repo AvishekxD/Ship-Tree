@@ -8,6 +8,7 @@ import {
   GLOSSARY,
   GLOSSARY_MAP,
   NODE_MAP,
+  PACKET_TRACES,
   PHASES,
   PHASE_MAP,
   RACI_ROWS,
@@ -88,18 +89,36 @@ describe('ShipTree Knowledge Graph Integrity', () => {
     }
   });
 
-  it('computes deterministic horizontal, vertical, and radial layouts with zero NaN coords', () => {
-    for (const style of ['horizontal', 'vertical', 'radial'] as const) {
-      const layout = computeGraphLayout([], style);
-      expect(layout.nodes).toHaveLength(ALL_NODES.length);
-      expect(layout.width).toBeGreaterThan(500);
-      expect(layout.height).toBeGreaterThan(500);
-      if (style === 'radial') {
-        expect(layout.branches.length).toBeGreaterThan(PHASES.length);
+  it('computes deterministic horizontal, vertical, radial, and pyramid layouts with zero NaN coords', () => {
+    for (const style of ['horizontal', 'vertical', 'radial', 'pyramid'] as const) {
+      for (const edgeStyle of ['bezier', 'orthogonal'] as const) {
+        const layout = computeGraphLayout([], style, {
+          edgeStyle,
+          focusedSector: style === 'radial' ? 'cicd' : null,
+        });
+        expect(layout.nodes).toHaveLength(ALL_NODES.length);
+        expect(layout.width).toBeGreaterThan(500);
+        expect(layout.height).toBeGreaterThan(500);
+        if (style === 'radial') {
+          expect(layout.branches.length).toBeGreaterThan(PHASES.length);
+        }
+        if (style === 'pyramid') {
+          expect(layout.tierBands?.length).toBe(5);
+        }
+        for (const pos of layout.nodes) {
+          expect(Number.isFinite(pos.x), `${style}/${edgeStyle} x ${pos.node.id}`).toBe(true);
+          expect(Number.isFinite(pos.y), `${style}/${edgeStyle} y ${pos.node.id}`).toBe(true);
+        }
       }
-      for (const pos of layout.nodes) {
-        expect(Number.isFinite(pos.x), `${style} x ${pos.node.id}`).toBe(true);
-        expect(Number.isFinite(pos.y), `${style} y ${pos.node.id}`).toBe(true);
+    }
+  });
+
+  it('references valid node IDs in live packet trace paths', () => {
+    expect(PACKET_TRACES.length).toBe(3);
+    for (const trace of PACKET_TRACES) {
+      expect(trace.steps.length).toBeGreaterThan(5);
+      for (const step of trace.steps) {
+        expect(NODE_MAP[step.nodeId], `packet ${trace.id} -> ${step.nodeId}`).toBeDefined();
       }
     }
   });
