@@ -99,8 +99,8 @@ export function InspectorDrawer({
           initial={{ x: '100%', opacity: 0.7 }}
           animate={{ x: 0, opacity: 1 }}
           exit={{ x: '100%', opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 380, damping: 36 }}
-          className="fixed top-12 right-0 bottom-0 z-40 flex w-full max-w-[440px] flex-col border-l border-[var(--border-grid)] bg-[var(--bg-panel)] shadow-2xl"
+          transition={{ type: 'spring', stiffness: 420, damping: 44 }}
+          className="fixed top-12 right-0 bottom-0 z-40 flex w-full max-w-[440px] flex-col overflow-hidden border-l border-[var(--border-grid)] bg-[var(--bg-panel)] shadow-2xl"
         >
           {/* Header */}
           <div className="border-b border-[var(--border-grid)] bg-[var(--bg-topbar)] p-4">

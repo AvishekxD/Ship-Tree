@@ -756,11 +756,11 @@ export function Sidebar({
               </div>
 
               {/* Font Legibility & Language Switchers */}
-              <div className="grid grid-cols-2 gap-1.5">
+              <div className="grid grid-cols-[96px_1fr] items-center gap-1.5">
                 <div
                   role="group"
                   aria-label="Font legibility preset"
-                  className="grid grid-cols-3 gap-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+                  className="grid h-7 grid-cols-3 gap-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
                 >
                   {(
                     [
@@ -775,7 +775,7 @@ export function Sidebar({
                       onClick={() => onSetFontPreset(id)}
                       aria-pressed={fontPreset === id}
                       title={`Font preset: ${id}`}
-                      className={`rounded-[3px] py-0.5 font-mono text-[9.5px] font-semibold transition-colors ${
+                      className={`rounded-[3px] font-mono text-[9.5px] font-semibold transition-colors ${
                         fontPreset === id
                           ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
                           : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
@@ -793,11 +793,11 @@ export function Sidebar({
                   id="lang-select"
                   value={langMode}
                   onChange={(e) => onSetLangMode(e.target.value as LangMode)}
-                  className="h-6 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 font-mono text-[10px] text-[var(--text-primary)] focus:border-[var(--text-primary)] focus:outline-none"
+                  className="h-7 w-full min-w-0 truncate rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 font-mono text-[10px] leading-none text-[var(--text-primary)] focus:border-[var(--text-primary)] focus:outline-none"
                 >
                   {LANG_OPTIONS.map((opt) => (
                     <option key={opt.id} value={opt.id}>
-                      {opt.short} - {opt.label}
+                      {opt.id === 'simple' ? 'Easy · Simple' : `${opt.short} · ${opt.label}`}
                     </option>
                   ))}
                 </select>
