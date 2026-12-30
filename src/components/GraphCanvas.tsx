@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useImperativeHandle, forwardRef, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useImperativeHandle, forwardRef, useMemo, useRef, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ZoomIn,
@@ -46,8 +46,9 @@ import { computeGraphLayout, type GraphLayout } from '../lib/layout';
 import { downloadPosterSvg } from '../lib/exportPoster';
 import { usePanZoom } from '../hooks/usePanZoom';
 import { GraphNode } from './GraphNode';
+import { GraphEdgesLayer } from './GraphEdgesLayer';
 import { ShipTreeLogo } from './ShipTreeLogo';
-import type { CaseStudyId, CompanySize, EdgeStyle, EdgeType, LangMode, PhaseId, RoleTrackId, ThemeMode, TreeStyle } from '../types/production';
+import type { CaseStudyId, CompanySize, EdgeStyle, LangMode, PhaseId, RoleTrackId, ThemeMode, TreeStyle } from '../types/production';
 
 export interface PendingCameraAction {
   type: 'node' | 'phase' | 'fitAll';
@@ -91,15 +92,6 @@ interface GraphCanvasProps {
   onConsumePendingAction: (seq: number) => void;
 }
 
-const EDGE_COLOR: Record<EdgeType, string> = {
-  flow: 'var(--edge-flow)',
-  gate: 'var(--edge-gate)',
-  review: 'var(--edge-muted)',
-  feedback: 'var(--edge-flow)',
-  escalation: '#ef4444',
-  data: 'var(--edge-muted)',
-};
-
 function computeNodesBounds(layout: GraphLayout): { x: number; y: number; w: number; h: number } {
   if (layout.nodes.length === 0) {
     return { x: 0, y: 0, w: layout.width, h: layout.height };
@@ -122,6 +114,88 @@ function computeNodesBounds(layout: GraphLayout): { x: number; y: number; w: num
   }
   return { x: minX, y: minY, w: Math.max(200, maxX - minX), h: Math.max(200, maxY - minY) };
 }
+
+/** Memoized minimap dots so scrubbing the viewport frame never reconciles 126 dots. */
+const MinimapDots = memo(function MinimapDots({
+  layout,
+  miniScale,
+  miniOffX,
+  miniOffY,
+  selectedId,
+}: {
+  layout: GraphLayout;
+  miniScale: number;
+  miniOffX: number;
+  miniOffY: number;
+  selectedId: string | null;
+}) {
+  return (
+    <>
+      {layout.style === 'radial' && layout.centerX !== undefined && layout.centerY !== undefined && (
+        <>
+          {(layout.guideRadii ?? [620, 1200]).map((r) => (
+            <span
+              key={r}
+              aria-hidden="true"
+              className="pointer-events-none absolute rounded-full border border-[var(--border-subtle)]"
+              style={{
+                left: miniOffX + (layout.centerX! - r) * miniScale,
+                top: miniOffY + (layout.centerY! - r) * miniScale,
+                width: r * 2 * miniScale,
+                height: r * 2 * miniScale,
+              }}
+            />
+          ))}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute rounded-full bg-[var(--cta-bg)]"
+            style={{
+              left: miniOffX + layout.centerX * miniScale - 3,
+              top: miniOffY + layout.centerY * miniScale - 3,
+              width: 6,
+              height: 6,
+            }}
+          />
+        </>
+      )}
+
+      {layout.style !== 'radial' &&
+        layout.columns.map((c) => (
+          <span
+            key={c.phase.id}
+            aria-hidden="true"
+            className="semantic-dot pointer-events-none absolute rounded-[1px] opacity-20"
+            style={{
+              left: miniOffX + c.x * miniScale,
+              top: miniOffY + c.y * miniScale,
+              width: Math.max(2, c.width * miniScale),
+              height: Math.max(2, c.height * miniScale),
+              backgroundColor: c.phase.accent,
+            }}
+          />
+        ))}
+
+      {layout.nodes.map((n) => {
+        const isSel = selectedId === n.node.id;
+        const dotSize = isSel ? 5 : 2.6;
+        return (
+          <span
+            key={n.node.id}
+            aria-hidden="true"
+            className={`semantic-dot pointer-events-none absolute rounded-full ${isSel ? 'ring-2 ring-[var(--text-primary)]' : ''}`}
+            style={{
+              left: miniOffX + n.cx * miniScale - dotSize / 2,
+              top: miniOffY + n.cy * miniScale - dotSize / 2,
+              width: dotSize,
+              height: dotSize,
+              backgroundColor: isSel ? 'var(--text-primary)' : PHASE_MAP[n.node.phaseId].accent,
+            }}
+          />
+        );
+      })}
+    </>
+  );
+});
 
 export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
   {
@@ -163,12 +237,10 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const miniDraggingRef = useRef(false);
   const [vpSize, setVpSize] = useState({ w: 1280, h: 800 });
 
-  // Packet simulator state (Click-to-Trace on live canvas)
   const [packetId, setPacketId] = useState<PacketTraceId | null>(null);
   const [packetIdx, setPacketIdx] = useState(0);
   const [packetPaused, setPacketPaused] = useState(false);
 
-  // Auto-play cinematic A to Z journey across phases 01..12
   const [journeyActive, setJourneyActive] = useState(false);
   const [journeyIdx, setJourneyIdx] = useState(0);
   const [journeyPaused, setJourneyPaused] = useState(false);
@@ -186,7 +258,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return () => mq.removeEventListener('change', onChange);
   }, []);
 
-  // Reset focused radial sector whenever layout leaves radial mode (even via CommandPalette)
   useEffect(() => {
     if (treeStyle !== 'radial' && focusedSector !== null) {
       setFocusedSector(null);
@@ -205,7 +276,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const { camera, isDragging, viewportRef, zoomBy, fitBox, focusPoint, consumeDragMoved, handlers } =
     usePanZoom({ x: 24, y: 12, scale: 0.78 });
 
-  // Track viewport size accurately for frustum culling and minimap rect
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
@@ -227,7 +297,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     layoutRef.current = layout;
   }, [layout]);
 
-  const animateFlow = showFlowDots && !prefersReducedMotion;
+  // Pause SMIL/CSS flow animations during drag so GPU slides one cached layer at 60fps
+  const animateFlow = showFlowDots && !prefersReducedMotion && !isDragging;
 
   const lineage = useMemo(() => {
     if (!selectedNodeId) return null;
@@ -262,7 +333,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     }
   }, [treeStyle, fitBox]);
 
-  // Only re-frame when switching treeStyle (skip if a pending deep-link action is taking control)
   const hadPendingOnMountRef = useRef(Boolean(pendingAction));
   useEffect(() => {
     if (hadPendingOnMountRef.current) {
@@ -298,7 +368,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     [treeStyle, focusPoint, fitBox, focusedSector]
   );
 
-  // Consume cross-view / initial deep-link camera requests cleanly after GraphCanvas mounts & expands phase
   useEffect(() => {
     if (!pendingAction) return;
     if (pendingAction.type === 'fitAll') {
@@ -340,7 +409,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     onConsumePendingAction,
   ]);
 
-  // Zoom directly to the focused radial sector only when focusedSector/treeStyle changes
   useEffect(() => {
     if (treeStyle !== 'radial' || !focusedSector) return;
     const id = window.requestAnimationFrame(() => {
@@ -352,7 +420,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return () => window.cancelAnimationFrame(id);
   }, [focusedSector, treeStyle, focusPoint]);
 
-  // Packet simulator: expand phase if needed & follow ONLY on step/trace change (never hijack user zoom!)
   const activeStepNodeId = activePacketStep?.nodeId ?? null;
   useEffect(() => {
     if (!packetId || !activeStepNodeId) return;
@@ -375,7 +442,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return () => window.clearInterval(timer);
   }, [activePacket, packetPaused, prefersReducedMotion]);
 
-  // Cinematic A to Z journey: glide ONLY when journeyActive or journeyIdx changes
   useEffect(() => {
     if (!journeyActive) return;
     const targetPhase = PHASES[journeyIdx];
@@ -439,7 +505,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         ? 'canvas-fine-grid'
         : 'bg-[var(--bg-void)]';
 
-  // Interactive Radar Minimap math
   const miniW = treeStyle === 'radial' ? 136 : treeStyle === 'pyramid' ? 176 : 204;
   const miniH = treeStyle === 'radial' ? 136 : treeStyle === 'pyramid' ? 112 : 88;
   const miniScale = Math.min(miniW / layout.width, miniH / layout.height);
@@ -449,9 +514,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const vpW = vpSize.w;
   const vpH = vpSize.h;
 
-  // Canvas Virtualization: viewport frustum culling using live ResizeObserver dimensions
   const visibleNodes = useMemo(() => {
-    const pad = 340;
+    const pad = 260;
     const minX = -camera.x / camera.scale - pad;
     const maxX = (-camera.x + vpW) / camera.scale + pad;
     const minY = -camera.y / camera.scale - pad;
@@ -558,6 +622,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const activePacketPos = activePacketStep ? layout.nodeLookup[activePacketStep.nodeId] : null;
   const activeJourneyPhase = journeyActive ? PHASES[journeyIdx] : null;
+  const minimapSelectedId = activePacketStep?.nodeId ?? selectedNodeId;
 
   return (
     <div
@@ -578,7 +643,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         isDragging ? 'cursor-grabbing' : 'cursor-grab'
       }`}
     >
-      {/* Top-left: Tree Style Switcher, Edge Style, Hops, Packet Trace & Journey */}
+      {/* Top-left toolbar */}
       <div
         data-no-pan="true"
         className={`pointer-events-auto absolute top-3 left-3 z-20 flex flex-wrap items-center gap-1.5 transition-all ${
@@ -773,7 +838,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           height: layout.height,
           transform: `translate3d(${camera.x}px, ${camera.y}px, 0) scale(${camera.scale})`,
           transformOrigin: '0 0',
-          willChange: isDragging ? 'transform' : 'auto',
+          willChange: 'transform',
         }}
         className="relative"
       >
@@ -791,27 +856,26 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             </div>
           ))}
 
-        {layout.columns.map((col, colIdx) => {
+        {layout.columns.map((col) => {
           const { phase, collapsed } = col;
 
           if (treeStyle === 'radial') {
             const isSectorFocused = focusedSector === phase.id;
             const otherFocused = Boolean(focusedSector && !isSectorFocused);
             return (
-              <motion.div
+              <div
                 key={phase.id}
                 data-no-pan="true"
-                initial={false}
-                animate={{
-                  x: col.x,
-                  y: col.y,
+                style={{
+                  left: 0,
+                  top: 0,
+                  width: col.width,
+                  height: col.height,
+                  transform: `translate3d(${col.x}px, ${col.y}px, 0) scale(${isSectorFocused ? 1.06 : collapsed ? 0.94 : 1})`,
                   opacity: otherFocused ? 0.65 : 1,
-                  scale: isSectorFocused ? 1.08 : collapsed ? 0.94 : 1,
+                  transition: 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease',
                 }}
-                whileHover={{ scale: isSectorFocused ? 1.1 : 1.05 }}
-                transition={{ type: 'spring', stiffness: 300, damping: 28, delay: colIdx * 0.01 }}
-                style={{ left: 0, top: 0, width: col.width, height: col.height }}
-                className={`pointer-events-auto absolute flex items-center gap-1 rounded-full border pl-2.5 pr-1.5 transition-colors ${
+                className={`pointer-events-auto absolute flex items-center gap-1 rounded-full border pl-2.5 pr-1.5 ${
                   isSectorFocused
                     ? 'border-[var(--cta-bg)] bg-[var(--bg-node-active)] shadow-[0_0_0_1px_var(--cta-bg)]'
                     : collapsed
@@ -853,18 +917,22 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                 >
                   <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
-              </motion.div>
+              </div>
             );
           }
 
           return (
-            <motion.section
+            <section
               key={phase.id}
               aria-label={`Phase ${phase.index}: ${phase.title}`}
-              initial={false}
-              animate={{ x: col.x, y: col.y, width: col.width, height: col.height }}
-              transition={{ type: 'spring', stiffness: 280, damping: 34 }}
-              style={{ left: 0, top: 0 }}
+              style={{
+                left: 0,
+                top: 0,
+                width: col.width,
+                height: col.height,
+                transform: `translate3d(${col.x}px, ${col.y}px, 0)`,
+                transition: 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1), width 240ms ease, height 240ms ease',
+              }}
               className="pointer-events-none absolute rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-column)]"
             >
               <div
@@ -943,23 +1011,18 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
                   <span>CD · Envs · E2E · Progressive Rollout</span>
                 </div>
               )}
-            </motion.section>
+            </section>
           );
         })}
 
         {treeStyle === 'radial' && layout.centerX !== undefined && layout.centerY !== undefined && (
-          <motion.button
+          <button
             type="button"
             data-no-pan="true"
             onClick={() => {
               setFocusedSector(null);
               fitAllInternal();
             }}
-            initial={{ scale: 0.85, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.96 }}
-            transition={{ type: 'spring', stiffness: 300, damping: 24 }}
             style={{
               left: layout.centerX - 118,
               top: layout.centerY - 118,
@@ -967,14 +1030,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               height: 236,
             }}
             aria-label="ShipTree Core: click to reset and fit radial tree"
-            className="pointer-events-auto absolute flex flex-col items-center justify-center rounded-full border-2 border-[var(--cta-bg)] bg-[var(--bg-node)] text-center shadow-2xl"
+            className="pointer-events-auto absolute flex flex-col items-center justify-center rounded-full border-2 border-[var(--cta-bg)] bg-[var(--bg-node)] text-center transition-transform hover:scale-105 active:scale-95"
           >
             {animateFlow && (
-              <motion.span
+              <span
                 aria-hidden="true"
-                animate={{ scale: [1, 1.24, 1], opacity: [0.35, 0.04, 0.35] }}
-                transition={{ duration: 3.4, repeat: Infinity, ease: 'easeInOut' }}
-                className="pointer-events-none absolute inset-0 rounded-full border border-[var(--text-primary)]"
+                className="pointer-events-none absolute -inset-2 animate-ping rounded-full border border-[var(--text-primary)] opacity-20 motion-reduce:hidden"
+                style={{ animationDuration: '3.6s' }}
               />
             )}
             <ShipTreeLogo className="h-11 w-11 text-[var(--text-primary)]" />
@@ -984,225 +1046,23 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             <div className="font-mono-tabular mt-0.5 text-[10.5px] uppercase tracking-wider text-[var(--text-muted)]">
               {focusedSector ? `Focused: ${PHASE_MAP[focusedSector].shortTitle}` : '12 Phases · 126 Nodes'}
             </div>
-          </motion.button>
+          </button>
         )}
 
-        <svg
-          width={layout.width}
-          height={layout.height}
-          viewBox={`0 0 ${layout.width} ${layout.height}`}
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 overflow-visible"
-        >
-          <defs>
-            <marker
-              id="arrow-muted"
-              viewBox="0 0 8 8"
-              refX="7"
-              refY="4"
-              markerWidth="5"
-              markerHeight="5"
-              orient="auto-start-reverse"
-            >
-              <path d="M 0 1.5 L 7 4 L 0 6.5 z" fill="var(--arrow-muted)" />
-            </marker>
-            <marker
-              id="arrow-active"
-              viewBox="0 0 8 8"
-              refX="7"
-              refY="4"
-              markerWidth="6"
-              markerHeight="6"
-              orient="auto-start-reverse"
-            >
-              <path d="M 0 1.5 L 7 4 L 0 6.5 z" fill="var(--edge-active)" />
-            </marker>
-          </defs>
-
-          {treeStyle === 'radial' && layout.centerX !== undefined && layout.centerY !== undefined && (
-            <g>
-              {(layout.guideRadii ?? [620, 1020]).map((radius, rIdx) => (
-                <circle
-                  key={radius}
-                  cx={layout.centerX}
-                  cy={layout.centerY}
-                  r={radius}
-                  fill="none"
-                  stroke="var(--border-grid)"
-                  strokeWidth={rIdx === 0 ? 1.8 : 1}
-                  strokeDasharray={rIdx === 0 ? '8 6' : '4 10'}
-                  opacity={rIdx === 0 ? 0.65 : 0.25}
-                  className={animateFlow && rIdx === 0 ? 'edge-dash-animate' : undefined}
-                />
-              ))}
-
-              {layout.branches.map((br, bIdx) => {
-                const dimBranch = Boolean(focusedSector && br.phaseId !== focusedSector);
-                return (
-                  <g key={br.id} opacity={dimBranch ? 0.14 : br.isCoreSpoke ? 0.72 : 0.24}>
-                    <path
-                      d={br.d}
-                      fill="none"
-                      stroke={br.isCoreSpoke ? br.accent : 'var(--border-strong)'}
-                      strokeWidth={br.isCoreSpoke ? (focusedSector === br.phaseId ? 3 : 2.2) : 1.1}
-                      className="semantic-stroke"
-                    />
-                    {animateFlow && br.isCoreSpoke && !dimBranch && (
-                      <circle r={4.2} fill={br.accent} className="semantic-dot">
-                        <animateMotion
-                          dur={`${2.6 + (bIdx % 4) * 0.45}s`}
-                          repeatCount="indefinite"
-                          begin={`${(bIdx * 0.22) % 2}s`}
-                          path={br.d}
-                        />
-                      </circle>
-                    )}
-                  </g>
-                );
-              })}
-            </g>
-          )}
-
-          {layout.edges.map((edge, eIdx) => {
-            const srcNode = layout.nodeLookup[edge.from]?.node;
-            const dstNode = layout.nodeLookup[edge.to]?.node;
-            const isActiveEdge = lineage ? lineage.edgeIds.has(edge.id) : false;
-            const fresherMuted =
-              fresherOnly &&
-              srcNode &&
-              dstNode &&
-              (!srcNode.fresherEssential || !dstNode.fresherEssential);
-            const focusMuted = Boolean((focusMode || selectedNodeId) && lineage && !isActiveEdge);
-            const roleMuted =
-              roleTrack !== 'all' &&
-              (!srcNode ||
-                !dstNode ||
-                !activeRoleTrack.nodeIds.has(srcNode.id) ||
-                !activeRoleTrack.nodeIds.has(dstNode.id));
-            const caseMuted =
-              caseStudy !== 'none' &&
-              (!srcNode ||
-                !dstNode ||
-                !activeCaseStudy.nodeIds.has(srcNode.id) ||
-                !activeCaseStudy.nodeIds.has(dstNode.id));
-            const packetMuted = Boolean(activePacket);
-            const sectorMuted = Boolean(
-              focusedSector &&
-                treeStyle === 'radial' &&
-                srcNode?.phaseId !== focusedSector &&
-                dstNode?.phaseId !== focusedSector
-            );
-
-            const opacity = isActiveEdge
-              ? 1
-              : packetMuted
-                ? 0.08
-                : focusMuted || sectorMuted
-                  ? 0.09
-                  : fresherMuted || roleMuted || caseMuted
-                    ? 0.14
-                    : edge.isFeedbackLoop
-                      ? 0.54
-                      : treeStyle === 'radial'
-                        ? 0.48
-                        : 0.72;
-
-            const stroke = isActiveEdge ? 'var(--edge-active)' : EDGE_COLOR[edge.type];
-            const strokeWidth = isActiveEdge ? 2.1 : edge.type === 'flow' ? 1.3 : 1.05;
-            const dashArray =
-              edge.type === 'gate'
-                ? '4 3'
-                : edge.type === 'review' || edge.type === 'feedback'
-                  ? '6 4'
-                  : edge.type === 'escalation'
-                    ? '3 3'
-                    : undefined;
-
-            const showPulseDot =
-              animateFlow &&
-              !packetMuted &&
-              !focusMuted &&
-              !fresherMuted &&
-              !roleMuted &&
-              !caseMuted &&
-              !sectorMuted &&
-              (isActiveEdge ||
-                Boolean(edge.label) ||
-                (treeStyle === 'radial' && (edge.isFeedbackLoop || eIdx % 4 === 0)));
-
-            return (
-              <g key={edge.id} style={{ opacity, transition: 'opacity 180ms ease' }}>
-                <path
-                  d={edge.d}
-                  fill="none"
-                  stroke={stroke}
-                  strokeWidth={strokeWidth}
-                  strokeDasharray={dashArray}
-                  markerEnd={isActiveEdge ? 'url(#arrow-active)' : 'url(#arrow-muted)'}
-                  className={
-                    animateFlow &&
-                    (isActiveEdge || (!selectedNodeId && !packetMuted && (edge.type === 'flow' || treeStyle === 'radial'))) &&
-                    dashArray
-                      ? 'edge-dash-animate'
-                      : undefined
-                  }
-                />
-
-                {showPulseDot && (
-                  <circle
-                    r={isActiveEdge ? 3.5 : treeStyle === 'radial' ? 3.2 : 2.3}
-                    fill={isActiveEdge ? 'var(--edge-active)' : PHASE_MAP[srcNode?.phaseId ?? 'strategy'].accent}
-                    className="semantic-dot"
-                  >
-                    <animateMotion
-                      dur={isActiveEdge ? '1.8s' : `${3.2 + (eIdx % 3) * 0.7}s`}
-                      begin={`${(eIdx * 0.31) % 3}s`}
-                      repeatCount="indefinite"
-                      path={edge.d}
-                    />
-                  </circle>
-                )}
-
-                {edge.label && (!focusMuted || isActiveEdge) && !packetMuted && !sectorMuted && (
-                  <g transform={`translate(${edge.labelX}, ${edge.labelY})`}>
-                    <rect
-                      x={-edge.label.length * 3.1 - 5}
-                      y={-8}
-                      width={edge.label.length * 6.2 + 10}
-                      height={14}
-                      rx={3}
-                      fill="var(--bg-void)"
-                      stroke={isActiveEdge ? 'var(--edge-active)' : 'var(--border-subtle)'}
-                      strokeWidth={0.8}
-                    />
-                    <text
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      fontSize="9"
-                      fontFamily="Geist Mono, monospace"
-                      fill={isActiveEdge ? 'var(--edge-active)' : 'var(--text-secondary)'}
-                    >
-                      {edge.label}
-                    </text>
-                  </g>
-                )}
-              </g>
-            );
-          })}
-
-          {activePacket && packetTrailPath && (
-            <path
-              d={packetTrailPath}
-              fill="none"
-              stroke={activePacket.accent}
-              strokeWidth={3.5}
-              strokeDasharray="10 6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              className="semantic-stroke edge-dash-animate"
-            />
-          )}
-        </svg>
+        {/* Memoized isolated SVG layer: ZERO re-renders during pan/zoom */}
+        <GraphEdgesLayer
+          layout={layout}
+          animateFlow={animateFlow}
+          selectedNodeId={selectedNodeId}
+          focusMode={focusMode}
+          fresherOnly={fresherOnly}
+          lineage={lineage}
+          roleTrack={roleTrack}
+          caseStudy={caseStudy}
+          focusedSector={focusedSector}
+          activePacket={activePacket}
+          packetTrailPath={packetTrailPath}
+        />
 
         {activePacket && activePacketPos && (
           <motion.div
@@ -1255,7 +1115,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         })}
       </div>
 
-      {/* Floating Packet / Journey Caption Pill (stays clear of minimap and InspectorDrawer) */}
+      {/* Floating Packet / Journey Caption Pill */}
       <AnimatePresence>
         {activePacket && activePacketStep && (
           <motion.div
@@ -1389,7 +1249,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         )}
       </AnimatePresence>
 
-      {/* Bottom Left: Legend (lg+ prevents overlap with minimap on narrow tablets) */}
+      {/* Bottom Left: Legend */}
       {!activePacket && !activeJourneyPhase && (
         <div
           data-no-pan="true"
@@ -1471,68 +1331,13 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
               className="relative cursor-crosshair overflow-hidden"
               style={{ width: miniW, height: miniH }}
             >
-              {treeStyle === 'radial' && layout.centerX !== undefined && layout.centerY !== undefined && (
-                <>
-                  {(layout.guideRadii ?? [620, 1200]).map((r) => (
-                    <span
-                      key={r}
-                      aria-hidden="true"
-                      className="pointer-events-none absolute rounded-full border border-[var(--border-subtle)]"
-                      style={{
-                        left: miniOffX + (layout.centerX! - r) * miniScale,
-                        top: miniOffY + (layout.centerY! - r) * miniScale,
-                        width: r * 2 * miniScale,
-                        height: r * 2 * miniScale,
-                      }}
-                    />
-                  ))}
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute rounded-full bg-[var(--cta-bg)]"
-                    style={{
-                      left: miniOffX + layout.centerX * miniScale - 3,
-                      top: miniOffY + layout.centerY * miniScale - 3,
-                      width: 6,
-                      height: 6,
-                    }}
-                  />
-                </>
-              )}
-
-              {treeStyle !== 'radial' &&
-                layout.columns.map((c) => (
-                  <span
-                    key={c.phase.id}
-                    aria-hidden="true"
-                    className="semantic-dot pointer-events-none absolute rounded-[1px] opacity-20"
-                    style={{
-                      left: miniOffX + c.x * miniScale,
-                      top: miniOffY + c.y * miniScale,
-                      width: Math.max(2, c.width * miniScale),
-                      height: Math.max(2, c.height * miniScale),
-                      backgroundColor: c.phase.accent,
-                    }}
-                  />
-                ))}
-
-              {layout.nodes.map((n) => {
-                const isSel = selectedNodeId === n.node.id || activePacketStep?.nodeId === n.node.id;
-                const dotSize = isSel ? 5 : 2.6;
-                return (
-                  <span
-                    key={n.node.id}
-                    aria-hidden="true"
-                    className={`semantic-dot pointer-events-none absolute rounded-full ${isSel ? 'ring-2 ring-[var(--text-primary)]' : ''}`}
-                    style={{
-                      left: miniOffX + n.cx * miniScale - dotSize / 2,
-                      top: miniOffY + n.cy * miniScale - dotSize / 2,
-                      width: dotSize,
-                      height: dotSize,
-                      backgroundColor: isSel ? 'var(--text-primary)' : PHASE_MAP[n.node.phaseId].accent,
-                    }}
-                  />
-                );
-              })}
+              <MinimapDots
+                layout={layout}
+                miniScale={miniScale}
+                miniOffX={miniOffX}
+                miniOffY={miniOffY}
+                selectedId={minimapSelectedId}
+              />
 
               <span
                 aria-hidden="true"

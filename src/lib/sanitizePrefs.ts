@@ -19,7 +19,7 @@ export const VALID_ROLE_TRACKS = new Set<RoleTrackId>(['all', 'fe', 'be', 'sre',
 export const VALID_CASE_STUDIES = new Set<CaseStudyId>(['none', 'indie', 'yc', 'payments', 'hyperscale']);
 export const VALID_TREES = new Set<TreeStyle>(['horizontal', 'vertical', 'radial', 'pyramid']);
 export const VALID_FONTS = new Set<FontPreset>(['geist', 'mono', 'readable']);
-export const VALID_LANGS = new Set<LangMode>(['en', 'simple', 'hi', 'es', 'ja']);
+export const VALID_LANGS = new Set<LangMode>(['en', 'simple']);
 export const VALID_EDGE_STYLES = new Set<EdgeStyle>(['bezier', 'orthogonal']);
 export const VALID_HOPS = new Set<1 | 2 | 4>([1, 2, 4]);
 export const VALID_PHASES = new Set<PhaseId>(PHASES.map((p) => p.id));

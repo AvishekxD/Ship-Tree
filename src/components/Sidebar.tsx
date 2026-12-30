@@ -771,7 +771,7 @@ export function Sidebar({
                 })}
               </div>
 
-              {/* Font Legibility & Language Switchers */}
+              {/* Font Legibility & Simple English Toggle */}
               <div className="grid grid-cols-[96px_1fr] items-center gap-1.5">
                 <div
                   role="group"
@@ -802,21 +802,28 @@ export function Sidebar({
                   ))}
                 </div>
 
-                <label className="sr-only" htmlFor="lang-select">
-                  Language preset
-                </label>
-                <select
-                  id="lang-select"
-                  value={langMode}
-                  onChange={(e) => onSetLangMode(e.target.value as LangMode)}
-                  className="h-7 w-full min-w-0 truncate rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 font-mono text-[10px] leading-none text-[var(--text-primary)] focus:border-[var(--text-primary)] focus:outline-none"
+                <div
+                  role="group"
+                  aria-label="Reading mode"
+                  className="grid h-7 grid-cols-2 gap-0.5 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
                 >
                   {LANG_OPTIONS.map((opt) => (
-                    <option key={opt.id} value={opt.id}>
-                      {opt.id === 'simple' ? 'Easy · Simple' : `${opt.short} · ${opt.label}`}
-                    </option>
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => onSetLangMode(opt.id)}
+                      aria-pressed={langMode === opt.id}
+                      title={opt.label}
+                      className={`rounded-[3px] font-mono text-[10px] font-semibold transition-colors ${
+                        langMode === opt.id
+                          ? 'bg-[var(--cta-bg)] text-[var(--cta-text)]'
+                          : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {opt.short}
+                    </button>
                   ))}
-                </select>
+                </div>
               </div>
 
               <div className="space-y-1.5">

@@ -193,7 +193,7 @@ describe('ShipTree Knowledge Graph Integrity', () => {
         expect(NODE_MAP[nid], `caseStudy ${cs.id} -> ${nid}`).toBeDefined();
       }
     }
-    expect(Object.keys(I18N)).toEqual(['en', 'simple', 'hi', 'es', 'ja']);
+    expect(Object.keys(I18N)).toEqual(['en', 'simple']);
     const sampleSvg = buildPosterSvg(computeGraphLayout([], 'pyramid'), 'dark');
     expect(sampleSvg.startsWith('<?xml')).toBe(true);
     expect(sampleSvg).toContain('width="1189mm"');

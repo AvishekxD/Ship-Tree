@@ -187,10 +187,9 @@ export function App() {
     document.documentElement.dataset.mono = String(prefs.monoMode);
     document.documentElement.dataset.highContrast = String(prefs.highContrast);
     document.documentElement.dataset.font = prefs.fontPreset;
-    document.documentElement.lang = prefs.langMode === 'simple' ? 'en' : prefs.langMode;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', prefs.theme === 'light' ? '#ffffff' : '#000000');
-  }, [prefs.theme, prefs.monoMode, prefs.highContrast, prefs.fontPreset, prefs.langMode]);
+  }, [prefs.theme, prefs.monoMode, prefs.highContrast, prefs.fontPreset]);
 
   // URL Deep-Linking sync preserving window.location.hash
   useEffect(() => {

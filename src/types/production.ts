@@ -239,7 +239,7 @@ export type EdgeStyle = 'bezier' | 'orthogonal';
 
 export type FontPreset = 'geist' | 'mono' | 'readable';
 
-export type LangMode = 'en' | 'simple' | 'hi' | 'es' | 'ja';
+export type LangMode = 'en' | 'simple';
 
 export interface PersistedPrefs {
   learnedIds: string[];

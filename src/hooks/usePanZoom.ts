@@ -17,8 +17,16 @@ export function usePanZoom(initial: CameraState = { x: 24, y: 12, scale: 0.8 }) 
   const [camera, setCamera] = useState<CameraState>(initial);
   const [isDragging, setIsDragging] = useState(false);
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; origX: number; origY: number; moved: boolean } | null>(null);
+  const pendingMoveRef = useRef<{ x: number; y: number } | null>(null);
+  const rafRef = useRef<number | null>(null);
   const lastDragMovedRef = useRef(false);
   const viewportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
 
   const zoomBy = useCallback((factor: number) => {
     setCamera((prev) => {
@@ -86,16 +94,29 @@ export function usePanZoom(initial: CameraState = { x: 24, y: 12, scale: 0.8 }) 
       drag.moved = true;
       lastDragMovedRef.current = true;
     }
-    setCamera((prev) => ({
-      ...prev,
-      x: drag.origX + dx,
-      y: drag.origY + dy,
-    }));
+    pendingMoveRef.current = { x: drag.origX + dx, y: drag.origY + dy };
+    if (rafRef.current === null) {
+      rafRef.current = window.requestAnimationFrame(() => {
+        rafRef.current = null;
+        const next = pendingMoveRef.current;
+        if (!next) return;
+        setCamera((prev) => (prev.x === next.x && prev.y === next.y ? prev : { ...prev, x: next.x, y: next.y }));
+      });
+    }
   }, []);
 
   const onPointerUp = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
     const drag = dragRef.current;
     if (!drag || e.pointerId !== drag.pointerId) return;
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    const last = pendingMoveRef.current;
+    if (last) {
+      setCamera((prev) => ({ ...prev, x: last.x, y: last.y }));
+      pendingMoveRef.current = null;
+    }
     lastDragMovedRef.current = drag.moved;
     dragRef.current = null;
     setIsDragging(false);
@@ -112,36 +133,65 @@ export function usePanZoom(initial: CameraState = { x: 24, y: 12, scale: 0.8 }) 
     return moved;
   }, []);
 
-  // Passive:false wheel listener directly on viewport for crisp cursor-anchored zoom / trackpad pan
+  // Passive:false wheel listener with rAF batching for buttery cursor-anchored zoom & trackpad pan
   useEffect(() => {
     const el = viewportRef.current;
     if (!el) return;
+    let wheelRaf: number | null = null;
+    let accDx = 0;
+    let accDy = 0;
+    let lastZoomEvent: { mx: number; my: number; factor: number } | null = null;
+
+    const flush = () => {
+      wheelRaf = null;
+      const z = lastZoomEvent;
+      const dx = accDx;
+      const dy = accDy;
+      lastZoomEvent = null;
+      accDx = 0;
+      accDy = 0;
+
+      if (z) {
+        setCamera((prev) => {
+          const nextScale = clampScale(prev.scale * z.factor);
+          const ratio = nextScale / prev.scale;
+          return {
+            x: z.mx - (z.mx - prev.x) * ratio,
+            y: z.my - (z.my - prev.y) * ratio,
+            scale: nextScale,
+          };
+        });
+      } else if (dx !== 0 || dy !== 0) {
+        setCamera((prev) => ({
+          ...prev,
+          x: prev.x - dx,
+          y: prev.y - dy,
+        }));
+      }
+    };
+
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
       if (e.ctrlKey || e.metaKey) {
         const rect = el.getBoundingClientRect();
-        const mx = e.clientX - rect.left;
-        const my = e.clientY - rect.top;
-        const zoomFactor = e.deltaY < 0 ? 1.12 : 0.89;
-        setCamera((prev) => {
-          const nextScale = clampScale(prev.scale * zoomFactor);
-          const ratio = nextScale / prev.scale;
-          return {
-            x: mx - (mx - prev.x) * ratio,
-            y: my - (my - prev.y) * ratio,
-            scale: nextScale,
-          };
-        });
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        lastZoomEvent = {
+          mx: e.clientX - rect.left,
+          my: e.clientY - rect.top,
+          factor: lastZoomEvent ? lastZoomEvent.factor * factor : factor,
+        };
       } else {
-        setCamera((prev) => ({
-          ...prev,
-          x: prev.x - e.deltaX,
-          y: prev.y - e.deltaY,
-        }));
+        accDx += e.deltaX;
+        accDy += e.deltaY;
       }
+      if (wheelRaf === null) wheelRaf = window.requestAnimationFrame(flush);
     };
+
     el.addEventListener('wheel', handleWheel, { passive: false });
-    return () => el.removeEventListener('wheel', handleWheel);
+    return () => {
+      el.removeEventListener('wheel', handleWheel);
+      if (wheelRaf !== null) window.cancelAnimationFrame(wheelRaf);
+    };
   }, []);
 
   return {

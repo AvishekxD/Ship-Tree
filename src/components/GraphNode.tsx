@@ -1,5 +1,4 @@
 import { memo } from 'react';
-import { motion } from 'framer-motion';
 import { Check } from 'lucide-react';
 import { ICON_MAP } from '../lib/icons';
 import type { PositionedNode } from '../lib/layout';
@@ -42,6 +41,10 @@ const VERDICT_CLASS: Record<SizeVerdict, string> = {
   optional: 'border-[var(--border-subtle)] bg-transparent text-[var(--text-muted)]',
 };
 
+/**
+ * Pure GPU-composited node button (zero Framer Motion per-node spring overhead),
+ * keeping panning, zooming, and culling silky smooth at 60fps across all 4 layouts.
+ */
 export const GraphNode = memo(function GraphNode({
   pos,
   accent,
@@ -62,6 +65,17 @@ export const GraphNode = memo(function GraphNode({
     ? `${node.title} | p99: ${infraHint.latency} | Cost trap: ${infraHint.costTrap}`
     : undefined;
 
+  const blastPill =
+    showBlastBadge && blastRadius ? (
+      <span
+        title={`Failure risk: ${blastRadius}`}
+        className={`semantic-dot pointer-events-none absolute -top-2 right-1.5 z-10 rounded-full border px-1.5 py-[1px] font-mono text-[8px] font-semibold uppercase tracking-wide ${BLAST_STYLE[blastRadius]}`}
+      >
+        <span className="visually-hidden">Risk: </span>
+        {blastRadius}
+      </span>
+    ) : null;
+
   const infraChip = infraHint ? (
     <span
       title={hoverTitle}
@@ -70,17 +84,6 @@ export const GraphNode = memo(function GraphNode({
       {infraHint.latency}
     </span>
   ) : null;
-
-  const blastPill =
-    showBlastBadge && blastRadius ? (
-      <span
-        title={`Failure risk: ${blastRadius}`}
-        className={`semantic-dot pointer-events-none absolute -top-2 right-1.5 z-10 rounded-full border px-1.5 py-[1px] font-mono text-[8px] font-semibold uppercase tracking-wide shadow-sm ${BLAST_STYLE[blastRadius]}`}
-      >
-        <span className="visually-hidden">Risk: </span>
-        {blastRadius}
-      </span>
-    ) : null;
 
   const isOptionalAtSize = sizeVerdict === 'optional';
   const baseOpacity = dimmed ? 0.2 : isOptionalAtSize ? 0.55 : 1;
@@ -91,23 +94,24 @@ export const GraphNode = memo(function GraphNode({
       ? 'border-[var(--border-strong)] bg-[var(--bg-surface)]'
       : 'border-[var(--border-grid)] bg-[var(--bg-node)] hover:border-[var(--text-primary)] hover:bg-[var(--bg-elevated)]';
 
-  const motionProps = {
-    initial: false as const,
-    animate: { x, y, opacity: baseOpacity },
-    whileHover: { scale: 1.02 },
-    whileTap: { scale: 0.985 },
-    transition: { type: 'spring' as const, stiffness: 310, damping: 32, mass: 0.85 },
+  const posStyle: React.CSSProperties = {
+    left: 0,
+    top: 0,
+    width,
+    height,
+    transform: `translate3d(${x}px, ${y}px, 0)`,
+    opacity: baseOpacity,
+    transition: 'transform 300ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease',
   };
 
   if (node.shape === 'circle') {
     return (
-      <motion.button
+      <button
         type="button"
         title={hoverTitle}
         onClick={() => onSelect(node.id)}
         aria-pressed={selected}
-        {...motionProps}
-        style={{ left: 0, top: 0, width, height }}
+        style={posStyle}
         className="group absolute flex items-center gap-2 text-left"
       >
         {blastPill}
@@ -146,19 +150,18 @@ export const GraphNode = memo(function GraphNode({
           <span className="truncate text-[11.5px] font-semibold text-[var(--text-primary)]">{node.title}</span>
           <span className="line-clamp-1 text-[10px] text-[var(--text-secondary)]">{node.tagline}</span>
         </span>
-      </motion.button>
+      </button>
     );
   }
 
   if (node.shape === 'pill') {
     return (
-      <motion.button
+      <button
         type="button"
         title={hoverTitle}
         onClick={() => onSelect(node.id)}
         aria-pressed={selected}
-        {...motionProps}
-        style={{ left: 0, top: 0, width, height }}
+        style={posStyle}
         className={`group absolute flex items-center gap-2 rounded-full border px-3 text-left transition-colors ${focusRing}`}
       >
         {blastPill}
@@ -189,19 +192,18 @@ export const GraphNode = memo(function GraphNode({
             </span>
           )
         )}
-      </motion.button>
+      </button>
     );
   }
 
   if (node.shape === 'diamond') {
     return (
-      <motion.button
+      <button
         type="button"
         title={hoverTitle}
         onClick={() => onSelect(node.id)}
         aria-pressed={selected}
-        {...motionProps}
-        style={{ left: 0, top: 0, width, height }}
+        style={posStyle}
         className={`group absolute flex items-center gap-2.5 rounded-[6px] border border-dashed px-2.5 text-left transition-colors ${focusRing}`}
       >
         {blastPill}
@@ -234,25 +236,23 @@ export const GraphNode = memo(function GraphNode({
           <span className="block truncate text-[11.5px] font-semibold text-[var(--text-primary)]">{node.title}</span>
           <span className="line-clamp-1 text-[10px] text-[var(--text-secondary)]">{node.tagline}</span>
         </span>
-      </motion.button>
+      </button>
     );
   }
 
-  // Sharp 1px grid box
   return (
-    <motion.button
+    <button
       type="button"
       title={hoverTitle}
       onClick={() => onSelect(node.id)}
       aria-pressed={selected}
-      {...motionProps}
-      style={{ left: 0, top: 0, width, height }}
+      style={posStyle}
       className={`group absolute flex flex-col justify-between rounded-[6px] border p-2 text-left transition-colors ${focusRing}`}
     >
       {blastPill}
       {infraChip}
       <div className="flex items-center justify-between gap-1.5">
-        <span className="flex items-center gap-1.5 min-w-0">
+        <span className="flex min-w-0 items-center gap-1.5">
           <span
             className="semantic-dot h-1.5 w-1.5 shrink-0 rounded-[1px]"
             style={{ backgroundColor: accent }}
@@ -290,6 +290,6 @@ export const GraphNode = memo(function GraphNode({
           {node.tagline}
         </div>
       </div>
-    </motion.button>
+    </button>
   );
 });
