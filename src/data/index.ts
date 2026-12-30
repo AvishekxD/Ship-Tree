@@ -94,6 +94,32 @@ export function traceLineage(
   return { nodeIds, edgeIds };
 }
 
+/** Forward-only BFS tracing downstream blast radius when a node fails. */
+export function traceFailureBlast(
+  startNodeId: string,
+  maxHops = 3
+): { nodeIds: Set<string>; edgeIds: Set<string> } {
+  const nodeIds = new Set<string>([startNodeId]);
+  const edgeIds = new Set<string>();
+  const queue: Array<{ id: string; depth: number }> = [{ id: startNodeId, depth: 0 }];
+  const visited = new Set<string>([startNodeId]);
+  while (queue.length > 0) {
+    const curr = queue.shift()!;
+    if (curr.depth >= maxHops) continue;
+    const list = OUTGOING_EDGES[curr.id];
+    if (!list) continue;
+    for (const edge of list) {
+      edgeIds.add(edge.id);
+      nodeIds.add(edge.to);
+      if (!visited.has(edge.to)) {
+        visited.add(edge.to);
+        queue.push({ id: edge.to, depth: curr.depth + 1 });
+      }
+    }
+  }
+  return { nodeIds, edgeIds };
+}
+
 /** Dev-time integrity validator checking IDs, endpoints, and glossary refs. */
 export function validateGraphData(): string[] {
   const warnings: string[] = [];

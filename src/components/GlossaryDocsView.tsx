@@ -5,6 +5,8 @@ import { ALL_NODES, GLOSSARY, NODE_MAP, NODES_BY_PHASE, PHASES, getSizeVerdict, 
 import { downloadBlob } from '../lib/storage';
 import { RichText } from './RichText';
 import { QuizDeck } from './QuizDeck';
+import { StudyPathsPanel } from './StudyPathsPanel';
+import { StackOnboardingPanel } from './StackOnboardingPanel';
 import type { CompanySize } from '../types/production';
 
 interface GlossaryDocsViewProps {
@@ -61,7 +63,7 @@ export function GlossaryDocsView({
   quizAnswered,
   onRecordQuizAnswer,
 }: GlossaryDocsViewProps) {
-  const [subTab, setSubTab] = useState<'reference' | 'quiz'>('reference');
+  const [subTab, setSubTab] = useState<'reference' | 'quiz' | 'paths' | 'stack'>('reference');
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState('All');
 
@@ -138,10 +140,12 @@ export function GlossaryDocsView({
               Export Mastery .md
             </button>
 
-            <div className="flex items-center gap-0.5 rounded-md border border-[var(--border-grid)] bg-[var(--bg-panel)] p-0.5">
+            <div className="flex flex-wrap items-center gap-0.5 rounded-md border border-[var(--border-grid)] bg-[var(--bg-panel)] p-0.5">
               {(
                 [
                   ['reference', 'Reference & 90d'],
+                  ['paths', 'Study Paths'],
+                  ['stack', 'Stack -> MD'],
                   ['quiz', 'Flashcard Quiz'],
                 ] as const
               ).map(([id, label]) => (
@@ -177,6 +181,12 @@ export function GlossaryDocsView({
             onRecordAnswer={onRecordQuizAnswer}
           />
         </div>
+
+        {subTab === 'paths' && (
+          <StudyPathsPanel learnedIds={learnedIds} onOpenNodeInGraph={onOpenNodeInGraph} />
+        )}
+
+        {subTab === 'stack' && <StackOnboardingPanel />}
 
         <div className={subTab === 'reference' ? 'space-y-8' : 'hidden'}>
             <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">

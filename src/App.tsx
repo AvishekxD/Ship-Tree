@@ -22,6 +22,7 @@ import { IconRail } from './components/IconRail';
 import { TopBar } from './components/TopBar';
 import { Sidebar } from './components/Sidebar';
 import { GraphCanvas, type GraphCanvasHandle, type PendingCameraAction } from './components/GraphCanvas';
+import type { CameraState } from './hooks/usePanZoom';
 import { InspectorDrawer } from './components/InspectorDrawer';
 import { CommandPalette } from './components/CommandPalette';
 import type { CaseStudyId, CompanySize, EdgeStyle, FontPreset, LangMode, PersistedPrefs, PhaseId, RoleTrackId, ThemeMode, TreeStyle, ViewId } from './types/production';
@@ -99,6 +100,7 @@ function readInitialUrlState() {
     hc: sp.get('hc') === '1' ? true : undefined,
     focus: sp.get('focus') === '1' ? true : undefined,
     blast: sp.get('blast') === '1' ? true : undefined,
+    embed: sp.get('embed') === '1',
     fresher: mode === 'fresher' ? true : mode === 'full' ? false : undefined,
   };
 }
@@ -144,7 +146,10 @@ export function App() {
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(initialNode);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [focusedTermId, setFocusedTermId] = useState<string | null>(null);
+  const [failureNodeId, setFailureNodeId] = useState<string | null>(null);
   const [liveStatus, setLiveStatus] = useState('');
+  const savedCamerasRef = useRef<Partial<Record<TreeStyle, CameraState>>>({});
+  const isEmbed = Boolean(urlInit.embed);
 
   const actionSeqRef = useRef(initialNode ? 1 : 0);
   const [pendingAction, setPendingAction] = useState<PendingCameraAction | null>(() =>
@@ -547,10 +552,14 @@ export function App() {
     if (activeView === 'graph' && canvasRef.current?.dismissTransient()) {
       return;
     }
+    if (failureNodeId) {
+      setFailureNodeId(null);
+      return;
+    }
     if (selectedNodeId) {
       setSelectedNodeId(null);
     }
-  }, [cmdOpen, activeView, selectedNodeId]);
+  }, [cmdOpen, activeView, failureNodeId, selectedNodeId]);
 
   useKeyboardShortcuts({
     modalOpen: cmdOpen,
@@ -581,78 +590,84 @@ export function App() {
           {liveStatus}
         </div>
 
-        <IconRail
-          activeView={activeView}
-          onSelectView={handleSwitchView}
-          sidebarOpen={sidebarOpen}
-          onToggleSidebar={() => setSidebarOpen((o) => !o)}
-          onOpenCommand={() => setCmdOpen(true)}
-          monoMode={prefs.monoMode}
-          onToggleMono={toggleMono}
-          fresherOnly={prefs.fresherOnly}
-          onToggleFresher={toggleFresher}
-          theme={prefs.theme}
-          onToggleTheme={toggleTheme}
-        />
-
-        <Sidebar
-          open={sidebarOpen}
-          onCloseMobile={() => setSidebarOpen(false)}
-          selectedNodeId={selectedNodeId}
-          onSelectNode={handleSelectNode}
-          onJumpToPhase={handleJumpToPhase}
-          onOpenCommand={() => setCmdOpen(true)}
-          learnedSet={learnedSet}
-          bookmarkedSet={bookmarkSet}
-          totalNodes={ALL_NODES.length}
-          fresherOnly={prefs.fresherOnly}
-          onToggleFresher={toggleFresher}
-          showFlowDots={prefs.showFlowDots}
-          onToggleFlowDots={toggleFlowDots}
-          focusMode={prefs.focusMode}
-          onToggleFocus={toggleFocus}
-          monoMode={prefs.monoMode}
-          onToggleMono={toggleMono}
-          highContrast={prefs.highContrast}
-          onToggleHighContrast={toggleHighContrast}
-          theme={prefs.theme}
-          onSetTheme={setTheme}
-          companySize={prefs.companySize}
-          onSetCompanySize={setCompanySize}
-          roleTrack={prefs.roleTrack}
-          onSetRoleTrack={setRoleTrack}
-          caseStudy={prefs.caseStudy}
-          onSetCaseStudy={setCaseStudy}
-          fontPreset={prefs.fontPreset}
-          onSetFontPreset={setFontPreset}
-          langMode={prefs.langMode}
-          onSetLangMode={setLangMode}
-          onExportPack={exportBlueprintPack}
-          onImportPack={importBlueprintPack}
-          showBlastBadges={prefs.showBlastBadges}
-          onToggleBlastBadges={toggleBlastBadges}
-          onExpandAllPhases={expandAllPhases}
-          onCollapseAllPhases={collapseAllPhases}
-          onResetCamera={handleFitAll}
-          onCopyShareLink={() => copyShareUrl()}
-          onOpenView={handleSwitchView}
-          activeView={activeView}
-        />
-
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-          <TopBar
+        {!isEmbed && (
+          <IconRail
             activeView={activeView}
             onSelectView={handleSwitchView}
             sidebarOpen={sidebarOpen}
             onToggleSidebar={() => setSidebarOpen((o) => !o)}
             onOpenCommand={() => setCmdOpen(true)}
-            totalNodes={ALL_NODES.length}
-            learnedCount={learnedSet.size}
+            monoMode={prefs.monoMode}
+            onToggleMono={toggleMono}
             fresherOnly={prefs.fresherOnly}
             onToggleFresher={toggleFresher}
             theme={prefs.theme}
             onToggleTheme={toggleTheme}
           />
+        )}
+
+        {!isEmbed && (
+          <Sidebar
+            open={sidebarOpen}
+            onCloseMobile={() => setSidebarOpen(false)}
+            selectedNodeId={selectedNodeId}
+            onSelectNode={handleSelectNode}
+            onJumpToPhase={handleJumpToPhase}
+            onOpenCommand={() => setCmdOpen(true)}
+            learnedSet={learnedSet}
+            bookmarkedSet={bookmarkSet}
+            totalNodes={ALL_NODES.length}
+            fresherOnly={prefs.fresherOnly}
+            onToggleFresher={toggleFresher}
+            showFlowDots={prefs.showFlowDots}
+            onToggleFlowDots={toggleFlowDots}
+            focusMode={prefs.focusMode}
+            onToggleFocus={toggleFocus}
+            monoMode={prefs.monoMode}
+            onToggleMono={toggleMono}
+            highContrast={prefs.highContrast}
+            onToggleHighContrast={toggleHighContrast}
+            theme={prefs.theme}
+            onSetTheme={setTheme}
+            companySize={prefs.companySize}
+            onSetCompanySize={setCompanySize}
+            roleTrack={prefs.roleTrack}
+            onSetRoleTrack={setRoleTrack}
+            caseStudy={prefs.caseStudy}
+            onSetCaseStudy={setCaseStudy}
+            fontPreset={prefs.fontPreset}
+            onSetFontPreset={setFontPreset}
+            langMode={prefs.langMode}
+            onSetLangMode={setLangMode}
+            onExportPack={exportBlueprintPack}
+            onImportPack={importBlueprintPack}
+            showBlastBadges={prefs.showBlastBadges}
+            onToggleBlastBadges={toggleBlastBadges}
+            onExpandAllPhases={expandAllPhases}
+            onCollapseAllPhases={collapseAllPhases}
+            onResetCamera={handleFitAll}
+            onCopyShareLink={() => copyShareUrl()}
+            onOpenView={handleSwitchView}
+            activeView={activeView}
+          />
+        )}
+
+        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+          {!isEmbed && (
+            <TopBar
+              activeView={activeView}
+              onSelectView={handleSwitchView}
+              sidebarOpen={sidebarOpen}
+              onToggleSidebar={() => setSidebarOpen((o) => !o)}
+              onOpenCommand={() => setCmdOpen(true)}
+              totalNodes={ALL_NODES.length}
+              learnedCount={learnedSet.size}
+              fresherOnly={prefs.fresherOnly}
+              onToggleFresher={toggleFresher}
+              theme={prefs.theme}
+              onToggleTheme={toggleTheme}
+            />
+          )}
 
           <main id="workspace-main" tabIndex={-1} className="relative flex-1 overflow-hidden focus:outline-none">
             <ErrorBoundary>
@@ -685,7 +700,12 @@ export function App() {
                         caseStudy={prefs.caseStudy}
                         showBlastBadges={prefs.showBlastBadges}
                         theme={prefs.theme}
+                        monoMode={prefs.monoMode}
                         langMode={prefs.langMode}
+                        embedMode={isEmbed}
+                        failureNodeId={failureNodeId}
+                        onStopFailure={() => setFailureNodeId(null)}
+                        savedCamerasRef={savedCamerasRef}
                         pendingAction={pendingAction}
                         onConsumePendingAction={consumePendingAction}
                       />
@@ -744,36 +764,38 @@ export function App() {
             </ErrorBoundary>
           </main>
 
-          <nav
-            aria-label="Mobile view switcher"
-            className="flex items-center justify-around border-t border-[var(--border-grid)] bg-[var(--bg-rail)] py-1.5 md:hidden"
-          >
-            {(
-              [
-                ['graph', 'Tree', Network],
-                ['walkthrough', 'Story', Compass],
-                ['evolution', 'Scale', TrendingUp],
-                ['matrix', 'RACI', Users],
-                ['simulator', 'Labs', Terminal],
-                ['glossary', 'Docs', BookOpen],
-              ] as const
-            ).map(([id, label, Icon]) => {
-              const active = activeView === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => handleSwitchView(id)}
-                  className={`flex flex-col items-center gap-0.5 rounded px-2 py-1 text-[10px] ${
-                    active ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" aria-hidden="true" />
-                  <span>{label}</span>
-                </button>
-              );
-            })}
-          </nav>
+          {!isEmbed && (
+            <nav
+              aria-label="Mobile view switcher"
+              className="flex items-center justify-around border-t border-[var(--border-grid)] bg-[var(--bg-rail)] py-1.5 md:hidden"
+            >
+              {(
+                [
+                  ['graph', 'Tree', Network],
+                  ['walkthrough', 'Story', Compass],
+                  ['evolution', 'Scale', TrendingUp],
+                  ['matrix', 'RACI', Users],
+                  ['simulator', 'Labs', Terminal],
+                  ['glossary', 'Docs', BookOpen],
+                ] as const
+              ).map(([id, label, Icon]) => {
+                const active = activeView === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => handleSwitchView(id)}
+                    className={`flex flex-col items-center gap-0.5 rounded px-2 py-1 text-[10px] ${
+                      active ? 'text-[var(--text-primary)]' : 'text-[var(--text-muted)]'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </nav>
+          )}
         </div>
 
         <InspectorDrawer
@@ -791,6 +813,9 @@ export function App() {
           onSaveNote={saveNodeNote}
           toolOverride={selectedNodeId ? prefs.teamToolOverrides[selectedNodeId] ?? '' : ''}
           onSaveToolOverride={saveToolOverride}
+          theme={prefs.theme}
+          failureActive={Boolean(selectedNodeId && failureNodeId === selectedNodeId)}
+          onToggleFailure={(id) => setFailureNodeId((cur) => (cur === id ? null : id))}
         />
 
         <CommandPalette

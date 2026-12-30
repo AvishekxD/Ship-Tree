@@ -13,6 +13,8 @@ import {
   Sparkles,
   Wrench,
   BookOpen,
+  Flame,
+  ImageDown,
 } from 'lucide-react';
 import {
   NODE_MAP,
@@ -28,8 +30,9 @@ import {
   INFRA_HINTS,
 } from '../data';
 import { ICON_MAP } from '../lib/icons';
+import { exportLineagePng } from '../lib/exportLineagePng';
 import { RichText } from './RichText';
-import type { CompanySize } from '../types/production';
+import type { CompanySize, ThemeMode } from '../types/production';
 
 interface InspectorDrawerProps {
   nodeId: string | null;
@@ -46,6 +49,9 @@ interface InspectorDrawerProps {
   onSaveNote?: (id: string, text: string) => void;
   toolOverride?: string;
   onSaveToolOverride?: (id: string, text: string) => void;
+  theme?: ThemeMode;
+  failureActive?: boolean;
+  onToggleFailure?: (id: string) => void;
 }
 
 export function InspectorDrawer({
@@ -63,6 +69,9 @@ export function InspectorDrawer({
   onSaveNote,
   toolOverride = '',
   onSaveToolOverride,
+  theme = 'dark',
+  failureActive = false,
+  onToggleFailure,
 }: InspectorDrawerProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copiedLinkId, setCopiedLinkId] = useState<string | null>(null);
@@ -203,7 +212,33 @@ export function InspectorDrawer({
               >
                 {copiedLink ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Share2 className="h-3.5 w-3.5" aria-hidden="true" />}
               </button>
+
+              <button
+                type="button"
+                onClick={() => void exportLineagePng(node.id, theme)}
+                aria-label="Export PNG social card for this node"
+                title="Export PNG Card"
+                className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-[var(--border-grid)] bg-[var(--bg-surface)] text-[var(--text-secondary)] transition-colors hover:border-[var(--text-primary)] hover:text-[var(--text-primary)]"
+              >
+                <ImageDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             </div>
+
+            {onToggleFailure && (
+              <button
+                type="button"
+                aria-pressed={failureActive}
+                onClick={() => onToggleFailure(node.id)}
+                className={`mt-2 flex w-full items-center justify-center gap-1.5 rounded-md border px-3 py-1.5 font-mono text-[11px] font-semibold transition-colors ${
+                  failureActive
+                    ? 'border-[var(--status-err-border)] bg-[var(--status-err-bg)] text-[var(--status-err-text)] semantic-dot'
+                    : 'border-[var(--border-grid)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--status-err-border)] hover:text-[var(--status-err-text)]'
+                }`}
+              >
+                <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                {failureActive ? 'Stop Failure Simulation' : 'Simulate Failure Blast Radius'}
+              </button>
+            )}
           </div>
 
           {/* Body */}

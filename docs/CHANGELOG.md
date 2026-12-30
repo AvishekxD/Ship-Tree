@@ -2,6 +2,15 @@
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and Semantic Versioning.
 
+## [1.0.0] - 2026-12-30
+
+### Added (Final Speed Upgrades + 8 v1.0 Features)
+- Replaced SVG edges with viewport-sized DPR-scaled 2D `<canvas>` (`GraphEdgesCanvas.tsx`) with cached `Path2D` + `rAF` flow pulses
+- Replaced 4 static `Geist Sans` `.woff2` files with 1 `@fontsource-variable/geist` variable font
+- Persisted camera state per layout across tab switches and adjusted radial `focusedSector` top padding
+- Added Spatial Arrow-Key navigation, Quick-Chaos `Simulate Failure` downstream blast tracer, 1200x630 PNG lineage card export, and `?embed=1` chromeless embed mode
+- Added `StackOnboardingPanel` (`ONBOARDING.md`), `ArchDiffPanel`, `InterviewSimLab` (12th lab tab), and `StudyPathsPanel` (4 goal-based tracks with ETAs)
+
 ## [0.7.1] - 2026-12-30
 
 ### Fixed (Deep Bug Hunt)

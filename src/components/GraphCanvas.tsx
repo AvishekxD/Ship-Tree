@@ -25,6 +25,8 @@ import {
   CornerDownRight,
   Spline,
   Download,
+  Flame,
+  ExternalLink,
 } from 'lucide-react';
 import {
   PHASES,
@@ -36,6 +38,7 @@ import {
   INFRA_HINTS,
   I18N,
   traceLineage,
+  traceFailureBlast,
   getSizeVerdict,
   SIZE_META,
   ROLE_TRACK_MAP,
@@ -44,9 +47,9 @@ import {
 import type { PacketTraceId } from '../data/packetTraces';
 import { computeGraphLayout, type GraphLayout } from '../lib/layout';
 import { downloadPosterSvg } from '../lib/exportPoster';
-import { usePanZoom } from '../hooks/usePanZoom';
+import { usePanZoom, type CameraState } from '../hooks/usePanZoom';
 import { GraphNode } from './GraphNode';
-import { GraphEdgesLayer } from './GraphEdgesLayer';
+import { GraphEdgesCanvas, type GraphEdgesCanvasHandle } from './GraphEdgesCanvas';
 import { ShipTreeLogo } from './ShipTreeLogo';
 import type { CaseStudyId, CompanySize, EdgeStyle, LangMode, PhaseId, RoleTrackId, ThemeMode, TreeStyle } from '../types/production';
 
@@ -87,7 +90,12 @@ interface GraphCanvasProps {
   caseStudy: CaseStudyId;
   showBlastBadges: boolean;
   theme: ThemeMode;
+  monoMode: boolean;
   langMode: LangMode;
+  embedMode?: boolean;
+  failureNodeId: string | null;
+  onStopFailure: () => void;
+  savedCamerasRef: React.MutableRefObject<Partial<Record<TreeStyle, CameraState>>>;
   pendingAction: PendingCameraAction | null;
   onConsumePendingAction: (seq: number) => void;
 }
@@ -222,7 +230,12 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     caseStudy,
     showBlastBadges,
     theme,
+    monoMode,
     langMode,
+    embedMode = false,
+    failureNodeId,
+    onStopFailure,
+    savedCamerasRef,
     pendingAction,
     onConsumePendingAction,
   },
@@ -236,6 +249,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   const [mapOpen, setMapOpen] = useState(true);
   const miniDraggingRef = useRef(false);
   const worldRef = useRef<HTMLDivElement | null>(null);
+  const edgesCanvasRef = useRef<GraphEdgesCanvasHandle | null>(null);
   const miniRectRef = useRef<HTMLSpanElement | null>(null);
   const zoomLabelRef = useRef<HTMLSpanElement | null>(null);
   const miniGeomRef = useRef({ miniW: 204, miniH: 88, miniScale: 1, miniOffX: 0, miniOffY: 0, vpW: 1280, vpH: 800 });
@@ -277,12 +291,17 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     [collapsedPhases, treeStyle, edgeStyle, focusedSector]
   );
 
-  const applyCameraDom = useCallback((cam: { x: number; y: number; scale: number }) => {
+  const treeStyleRef = useRef(treeStyle);
+  treeStyleRef.current = treeStyle;
+
+  const applyCameraDom = useCallback((cam: CameraState) => {
+    savedCamerasRef.current[treeStyleRef.current] = cam;
     const world = worldRef.current;
     if (world) {
       world.style.transform = `translate3d(${cam.x}px, ${cam.y}px, 0) scale(${cam.scale})`;
       world.dataset.lod = cam.scale < 0.42 ? 'far' : 'near';
     }
+    edgesCanvasRef.current?.draw(cam);
     const zoomEl = zoomLabelRef.current;
     if (zoomEl) {
       zoomEl.textContent = `${Math.round(cam.scale * 100)}%`;
@@ -303,10 +322,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
       rectEl.style.width = `${Math.max(8, x1 - x0)}px`;
       rectEl.style.height = `${Math.max(8, y1 - y0)}px`;
     }
-  }, []);
+  }, [savedCamerasRef]);
 
-  const { camera, isDragging, viewportRef, zoomBy, fitBox, focusPoint, consumeDragMoved, handlers } =
-    usePanZoom({ x: 24, y: 12, scale: 0.78 }, applyCameraDom);
+  const initialCam = savedCamerasRef.current[treeStyle] ?? { x: 24, y: 12, scale: 0.78 };
+  const { camera, cameraRef, isDragging, viewportRef, zoomBy, fitBox, focusPoint, consumeDragMoved, handlers } =
+    usePanZoom(initialCam, applyCameraDom);
 
   useEffect(() => {
     const el = viewportRef.current;
@@ -337,6 +357,11 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     return traceLineage(selectedNodeId, hopDistance);
   }, [selectedNodeId, hopDistance]);
 
+  const failureBlast = useMemo(() => {
+    if (!failureNodeId) return null;
+    return traceFailureBlast(failureNodeId, 3);
+  }, [failureNodeId]);
+
   const activePacket = packetId ? PACKET_TRACE_MAP[packetId] : null;
   const activePacketStep = activePacket ? activePacket.steps[packetIdx] : null;
   const packetVisitedIds = useMemo(() => {
@@ -366,14 +391,23 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
   }, [treeStyle, fitBox]);
 
   const hadPendingOnMountRef = useRef(Boolean(pendingAction));
+  const lastFittedStyleRef = useRef<TreeStyle | null>(savedCamerasRef.current[treeStyle] ? treeStyle : null);
   useEffect(() => {
     if (hadPendingOnMountRef.current) {
       hadPendingOnMountRef.current = false;
+      lastFittedStyleRef.current = treeStyle;
+      return;
+    }
+    if (lastFittedStyleRef.current === treeStyle) return;
+    lastFittedStyleRef.current = treeStyle;
+    const saved = savedCamerasRef.current[treeStyle];
+    if (saved) {
+      applyCameraDom(saved);
       return;
     }
     const id = window.requestAnimationFrame(() => fitInitialForStyle());
     return () => window.cancelAnimationFrame(id);
-  }, [fitInitialForStyle]);
+  }, [treeStyle, fitInitialForStyle, savedCamerasRef, applyCameraDom]);
 
   const focusNodeInternal = useCallback(
     (nodeId: string) => {
@@ -446,7 +480,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
     const id = window.requestAnimationFrame(() => {
       const col = layoutRef.current.columns.find((c) => c.phase.id === focusedSector);
       if (col && col.hubX !== undefined && col.hubY !== undefined) {
-        focusPoint(col.hubX, col.hubY, 0.56);
+        // Offset hub downward slightly at 0.50 scale so top arc clears focus chip cleanly
+        focusPoint(col.hubX, col.hubY + 140, 0.5);
       }
     });
     return () => window.cancelAnimationFrame(id);
@@ -670,7 +705,42 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
         if (selectedNodeId) onClearSelection();
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Delete' && selectedNodeId) onClearSelection();
+        if (e.key === 'Delete' && selectedNodeId) {
+          onClearSelection();
+          return;
+        }
+        // Spatial Arrow-Key Navigation: jump to visually nearest node in that direction
+        if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
+          e.preventDefault();
+          if (!selectedNodeId) {
+            const first = layout.nodes[0];
+            if (first) onSelectNode(first.node.id);
+            return;
+          }
+          const cur = layout.nodeLookup[selectedNodeId];
+          if (!cur) return;
+          let bestId: string | null = null;
+          let bestScore = Number.POSITIVE_INFINITY;
+          for (const candidate of layout.nodes) {
+            if (candidate.node.id === cur.node.id) continue;
+            const dx = candidate.cx - cur.cx;
+            const dy = candidate.cy - cur.cy;
+            const inDir =
+              (e.key === 'ArrowRight' && dx > 20) ||
+              (e.key === 'ArrowLeft' && dx < -20) ||
+              (e.key === 'ArrowDown' && dy > 20) ||
+              (e.key === 'ArrowUp' && dy < -20);
+            if (!inDir) continue;
+            const primary = e.key === 'ArrowRight' || e.key === 'ArrowLeft' ? Math.abs(dx) : Math.abs(dy);
+            const perp = e.key === 'ArrowRight' || e.key === 'ArrowLeft' ? Math.abs(dy) : Math.abs(dx);
+            const score = primary + perp * 2.2;
+            if (score < bestScore) {
+              bestScore = score;
+              bestId = candidate.node.id;
+            }
+          }
+          if (bestId) onSelectNode(bestId);
+        }
       }}
       aria-label="Interactive A to Z production tree canvas"
       className={`relative h-full w-full overflow-hidden select-none ${bgClass} ${
@@ -864,6 +934,42 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           ))}
         </div>
       </div>
+
+      {/* Embed mode back-to-full pill */}
+      {embedMode && (
+        <a
+          href={typeof window !== 'undefined' ? window.location.pathname : '/'}
+          target="_blank"
+          rel="noreferrer"
+          data-no-pan="true"
+          className="pointer-events-auto absolute top-3 right-3 z-30 inline-flex items-center gap-1.5 rounded-full border border-[var(--border-grid)] bg-[var(--hud-bg)] px-3 py-1 font-mono text-[10.5px] font-semibold text-[var(--text-primary)] hover:border-[var(--text-primary)]"
+        >
+          Open Full ShipTree
+          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+        </a>
+      )}
+
+      {/* Viewport-sized DPR-scaled 2D <canvas> edges & flow pulses */}
+      <GraphEdgesCanvas
+        ref={edgesCanvasRef}
+        layout={layout}
+        cameraRef={cameraRef}
+        viewportSize={vpSize}
+        theme={theme}
+        monoMode={monoMode}
+        animateFlow={animateFlow}
+        selectedNodeId={selectedNodeId}
+        focusMode={focusMode}
+        fresherOnly={fresherOnly}
+        lineage={lineage}
+        roleTrack={roleTrack}
+        caseStudy={caseStudy}
+        focusedSector={focusedSector}
+        activePacket={activePacket}
+        packetTrailPath={packetTrailPath}
+        failureNodeIds={failureBlast?.nodeIds ?? null}
+        failureEdgeIds={failureBlast?.edgeIds ?? null}
+      />
 
       {/* GPU-accelerated world container (transform & LOD updated directly via DOM ref during drag/wheel) */}
       <div
@@ -1085,21 +1191,6 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           </button>
         )}
 
-        {/* Memoized isolated SVG layer: ZERO re-renders during pan/zoom */}
-        <GraphEdgesLayer
-          layout={layout}
-          animateFlow={animateFlow}
-          selectedNodeId={selectedNodeId}
-          focusMode={focusMode}
-          fresherOnly={fresherOnly}
-          lineage={lineage}
-          roleTrack={roleTrack}
-          caseStudy={caseStudy}
-          focusedSector={focusedSector}
-          activePacket={activePacket}
-          packetTrailPath={packetTrailPath}
-        />
-
         {activePacket && activePacketPos && (
           <motion.div
             initial={false}
@@ -1125,6 +1216,8 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           const dimmedByRole = roleTrack !== 'all' && !activeRoleTrack.nodeIds.has(pos.node.id) && !isSelected;
           const dimmedByCase = caseStudy !== 'none' && !activeCaseStudy.nodeIds.has(pos.node.id) && !isSelected;
           const dimmedByPacket = Boolean(activePacket && !packetVisitedIds.has(pos.node.id));
+          const dimmedByFailure = Boolean(failureBlast && !failureBlast.nodeIds.has(pos.node.id));
+          const isFailureHit = Boolean(failureBlast?.nodeIds.has(pos.node.id) && !isSelected);
           const dimmedBySector = Boolean(
             focusedSector && treeStyle === 'radial' && pos.node.phaseId !== focusedSector && !isSelected
           );
@@ -1133,13 +1226,14 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             <GraphNode
               key={pos.node.id}
               pos={pos}
-              accent={accent}
+              accent={isFailureHit ? '#ef4444' : accent}
               selected={isSelected}
               highlighted={Boolean(
-                (selectedNodeId && inLineage && !isSelected) ||
+                isFailureHit ||
+                  (selectedNodeId && inLineage && !isSelected) ||
                   (activePacket && packetVisitedIds.has(pos.node.id) && !isSelected)
               )}
-              dimmed={dimmedByFocus || dimmedByFresher || dimmedByRole || dimmedByCase || dimmedByPacket || dimmedBySector}
+              dimmed={dimmedByFocus || dimmedByFresher || dimmedByRole || dimmedByCase || dimmedByPacket || dimmedByFailure || dimmedBySector}
               learned={learnedSet.has(pos.node.id)}
               sizeVerdict={getSizeVerdict(pos.node, companySize)}
               blastRadius={getBlastRadius(pos.node)}
@@ -1150,6 +1244,35 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
           );
         })}
       </div>
+
+      {/* Chaos Failure Blast Banner */}
+      <AnimatePresence>
+        {failureNodeId && failureBlast && (
+          <motion.div
+            key="failure-hud"
+            data-no-pan="true"
+            initial={{ y: 20, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 20, opacity: 0 }}
+            className={`pointer-events-auto absolute bottom-14 left-3 z-30 flex items-center gap-3 rounded-xl border border-[var(--status-err-border)] bg-[var(--status-err-bg)] px-3.5 py-2 text-[12px] text-[var(--status-err-text)] semantic-dot sm:bottom-3 ${
+              selectedNodeId ? 'right-3 sm:right-[456px]' : 'right-3 sm:right-[230px]'
+            }`}
+          >
+            <Flame className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="truncate font-medium">
+              Failure simulation: <strong>{NODE_MAP[failureNodeId]?.title}</strong> impacts{' '}
+              <strong>{Math.max(0, failureBlast.nodeIds.size - 1)}</strong> downstream node{failureBlast.nodeIds.size - 1 === 1 ? '' : 's'}
+            </span>
+            <button
+              type="button"
+              onClick={onStopFailure}
+              className="ml-auto shrink-0 rounded border border-[var(--status-err-border)] bg-[var(--bg-void)] px-2 py-0.5 font-mono text-[10px] font-semibold text-[var(--status-err-text)]"
+            >
+              Stop
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Floating Packet / Journey Caption Pill */}
       <AnimatePresence>

@@ -1,33 +1,12 @@
 @import "tailwindcss";
 
-/* Local Geist Sans (woff2 only, zero legacy .woff fallbacks) */
+/* Local Geist Sans Variable (single woff2 covering weights 100-900) */
 @font-face {
   font-family: "Geist Sans";
   font-style: normal;
   font-display: swap;
-  font-weight: 400;
-  src: url("@fontsource/geist-sans/files/geist-sans-latin-400-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Geist Sans";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 500;
-  src: url("@fontsource/geist-sans/files/geist-sans-latin-500-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Geist Sans";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 600;
-  src: url("@fontsource/geist-sans/files/geist-sans-latin-600-normal.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Geist Sans";
-  font-style: normal;
-  font-display: swap;
-  font-weight: 700;
-  src: url("@fontsource/geist-sans/files/geist-sans-latin-700-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  src: url("@fontsource-variable/geist/files/geist-latin-wght-normal.woff2") format("woff2");
 }
 
 /* Local Geist Mono (woff2 only: latin + latin-ext, zero legacy .woff fallbacks) */

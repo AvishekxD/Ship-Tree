@@ -2,6 +2,21 @@
 
 All notable changes to **ShipTree** are documented in full inside [docs/CHANGELOG.md](docs/CHANGELOG.md).
 
+## [1.0.0] - 2026-12-30
+
+### Added (Final Speed Upgrades + 8 v1.0 Features)
+- **Viewport-Sized 2D `<canvas>` Edge & Pulse Renderer** (`GraphEdgesCanvas.tsx`): replaces the 5200x5200 SVG edge layer with a DPR-scaled viewport `<canvas>` using cached `Path2D` objects and lightweight `rAF` flow pulses (zero SMIL overhead)
+- **Geist Sans Variable Font** (`@fontsource-variable/geist`): replaced 4 static `.woff2` weights with 1 variable `.woff2` covering weights 100 to 900
+- **Camera Persistence & Radial Focus Padding**: remembers pan/zoom per layout across tab switches and offsets focused radial sectors so top cards clear the focus chip cleanly
+- **Spatial Arrow-Key Navigation**: `ArrowUp`/`ArrowDown`/`ArrowLeft`/`ArrowRight` jumps to the visually nearest node on the canvas
+- **Quick-Chaos `Simulate Failure` Mode** (`traceFailureBlast`): red downstream blast simulation button inside `InspectorDrawer` with live impact count banner
+- **PNG Social / README Card Export** (`src/lib/exportLineagePng.ts`): exports a crisp 1200x630 PNG lineage card for any node
+- **Embeddable Read-Only Mode (`?embed=1`)**: chromeless canvas view for docs, Notion, and college CS embeds
+- **My Team's Stack Onboarding Generator** (`StackOnboardingPanel.tsx`): check off real tools to export a tailored `ONBOARDING.md` with clickable ShipTree links
+- **Side-by-Side Architecture Diff** (`ArchDiffPanel.tsx`): compare any 2 company size or case-study presets side by side
+- **System Design Interview Simulator** (`InterviewSimLab.tsx`): 12th lab tab scoring architecture picks against senior rubrics across 4 real prompts
+- **Prerequisite & Study Path Engine** (`StudyPathsPanel.tsx`): 4 goal-oriented reading queues with progress, estimated minutes, and completion ETA
+
 ## [0.7.1] - 2026-12-30
 
 ### Fixed (Deep Bug Hunt)

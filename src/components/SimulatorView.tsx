@@ -19,6 +19,7 @@ import { GitCliLab } from './labs/GitCliLab';
 import { SloCalculatorLab } from './labs/SloCalculatorLab';
 import { PostMortemLab } from './labs/PostMortemLab';
 import { PipelineBuilderLab } from './labs/PipelineBuilderLab';
+import { InterviewSimLab } from './labs/InterviewSimLab';
 import { NODE_MAP, SIZE_META, getSizeVerdict } from '../data';
 import type { CompanySize } from '../types/production';
 
@@ -73,7 +74,8 @@ type LabMode =
   | 'builder'
   | 'pr'
   | 'yaml'
-  | 'git';
+  | 'git'
+  | 'interview';
 
 interface IncidentChoice {
   id: string;
@@ -214,6 +216,7 @@ const LAB_TABS: Array<[LabMode, string]> = [
   ['pr', 'PR Bug-Spotter'],
   ['yaml', 'YAML Gen'],
   ['git', 'Git Flows'],
+  ['interview', 'Interview Sim'],
 ];
 
 export function SimulatorView({ companySize }: SimulatorViewProps) {
@@ -643,6 +646,7 @@ export function SimulatorView({ companySize }: SimulatorViewProps) {
         {mode === 'pr' && <PrTrainerLab />}
         {mode === 'yaml' && <YamlGeneratorLab companySize={companySize} />}
         {mode === 'git' && <GitStrategyLab companySize={companySize} />}
+        {mode === 'interview' && <InterviewSimLab />}
       </div>
     </div>
   );

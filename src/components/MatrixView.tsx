@@ -3,6 +3,7 @@ import { motion } from 'framer-motion';
 import { ROLES, RACI_ROWS, RACI_TEAMS, PHASE_MAP, SIZE_META } from '../data';
 import { ICON_MAP } from '../lib/icons';
 import { RichText } from './RichText';
+import { ArchDiffPanel } from './ArchDiffPanel';
 import type { CompanySize, RaciCode } from '../types/production';
 
 interface MatrixViewProps {
@@ -64,7 +65,7 @@ const MGMT_LADDER = [
 ];
 
 export function MatrixView({ onOpenNodeInGraph, companySize }: MatrixViewProps) {
-  const [subTab, setSubTab] = useState<'roles' | 'raci' | 'ladder'>('roles');
+  const [subTab, setSubTab] = useState<'roles' | 'raci' | 'ladder' | 'diff'>('roles');
   const [deptFilter, setDeptFilter] = useState<string>('All');
 
   const departments = ['All', 'Leadership', 'Product & Design', 'Engineering', 'Platform & SRE', 'Quality & Security', 'Data & Support'];
@@ -88,12 +89,13 @@ export function MatrixView({ onOpenNodeInGraph, companySize }: MatrixViewProps) 
             )}
           </div>
 
-          <div className="flex items-center gap-0.5 rounded-md border border-[var(--border-grid)] bg-[var(--bg-panel)] p-0.5">
+          <div className="flex flex-wrap items-center gap-0.5 rounded-md border border-[var(--border-grid)] bg-[var(--bg-panel)] p-0.5">
             {(
               [
                 ['roles', '18 Roles'],
                 ['raci', 'RACI Matrix'],
                 ['ladder', 'Career Ladder'],
+                ['diff', 'Arch Diff'],
               ] as const
             ).map(([id, label]) => (
               <button
@@ -280,6 +282,8 @@ export function MatrixView({ onOpenNodeInGraph, companySize }: MatrixViewProps) 
             </div>
           </div>
         )}
+
+        {subTab === 'diff' && <ArchDiffPanel onOpenNodeInGraph={onOpenNodeInGraph} />}
 
         {subTab === 'ladder' && (
           <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
